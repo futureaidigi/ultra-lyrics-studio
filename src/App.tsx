@@ -309,7 +309,7 @@ function App() {
         </aside>
       </main>
       <footer className="statusbar"><span><i className="status-dot"/> {notice}</span><span>ULTRA LYRICS STUDIO <b>v0.2.0</b></span></footer>
-      {selectedAudio && <audio ref={audioRef} src={selectedAudio.url} onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)} onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)}/>}
+      {selectedAudio && <audio ref={audioRef} src={selectedAudio.url} preload="metadata" onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)} onTimeUpdate={(e) => { setCurrentTime(e.currentTarget.currentTime); syncVideoToAudio(e.currentTarget.currentTime); }} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => { setPlaying(false); videoRef.current?.pause(); }} onError={() => setNotice("Audio format not supported by this browser. Try MP3 or AAC audio.")}/>}
     </div>
   );
 }
