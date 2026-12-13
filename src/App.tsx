@@ -153,7 +153,7 @@ function App() {
   }, [volume, selectedAudio?.id, activeVideoId]);
 
   useEffect(() => {
-    if (!playing || !selectedAudio || activePreview?.kind === "video") return;
+    if (!playing || !selectedAudio || activePreview?.kind === "video" || activeTemplate) return;
     const stills = assets.filter((asset) => asset.kind === "image");
     if (!stills.length) return;
     let elapsed = 0;
@@ -164,7 +164,7 @@ function App() {
       elapsed += clipLength;
     }
     if (target && selectedAsset !== target.id) setSelectedAsset(target.id);
-  }, [currentTime, playing, selectedAudio?.id, activeVideoId, assets, imageDurations, selectedAsset]);
+  }, [currentTime, playing, selectedAudio?.id, activeVideoId, assets, imageDurations, selectedAsset, activeTemplate]);
 
   useEffect(() => {
     let cancelled = false;
