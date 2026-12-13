@@ -342,13 +342,15 @@ function App() {
         if(video)video.muted=Boolean(selectedAudio);
       };
       recorder.start(500);
-      let frames=0;
+      let lastProgressFrame=-1;
       const tick=()=>{
         if(cancelExportRef.current)return;
-        draw();frames++;
-        if(frames%5===0||frames>=expectedFrames)setExportFrames(Math.min(frames,expectedFrames));
+        if(audio && video && video.readyState>=1 && Math.abs(video.currentTime-audio.currentTime)>0.3){try{video.currentTime=audio.currentTime;}catch{}}
+        draw();
         const t=audio?.currentTime??video?.currentTime??0;
-        if(t>=total||audio?.ended||video?.ended){if(recorder.state!=="inactive")recorder.stop();}
+        const frame=Math.min(expectedFrames,Math.floor(t*fpsValue));
+        if(frame!==lastProgressFrame){lastProgressFrame=frame;setExportFrames(frame);}
+        if(t>=total||audio?.ended||video?.ended){setExportFrames(expectedFrames);if(recorder.state!=="inactive")recorder.stop();}
         else exportFrameRef.current=requestAnimationFrame(tick);
       };
       exportFrameRef.current=requestAnimationFrame(tick);
