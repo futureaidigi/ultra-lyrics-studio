@@ -348,3 +348,5 @@ body{overflow-x:hidden}
 .lyric-layer-editor .control-row{gap:7px;align-items:center;flex-wrap:wrap}
 .lyric-layer-editor input[type=range]{min-width:55px;flex:1}
 .lyric-layer-editor .color-input{width:30px;height:25px}
+
+.word-timing-editor{margin:10px 0;padding:9px;border:1px solid #343c52;border-radius:8px;background:#101725}.word-time-row{display:grid;grid-template-columns:minmax(0,1fr) 86px;gap:8px;align-items:center;padding:4px 0;color:#c8d3e4;font-size:10px}.word-time-row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.word-time-row input{width:100%;min-width:0;padding:5px;border:1px solid #34435b;border-radius:5px;background:#101827;color:#f4f7ff;font-size:10px}
