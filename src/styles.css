@@ -196,3 +196,15 @@ body{overflow-x:hidden}
 }
 
 @media(min-width:701px){.preview-media{object-fit:cover}}
+
+.mobile-workspace-switch{display:none;align-items:center;gap:2px;padding:3px;border:1px solid #2a3040;background:#111722;border-radius:7px}
+.mobile-workspace-switch button{border:0;border-radius:5px;background:transparent;color:#929bb0;padding:6px 8px;font-size:9px}
+.mobile-workspace-switch button.active{background:#302a50;color:#e1d9ff}
+@media(max-width:700px){
+ .mobile-workspace-switch{display:flex}
+ .left-panel.mobile-hidden,.right-panel.mobile-hidden{display:none}
+ .top-actions{gap:5px}
+ .mode-switch{display:none}
+ .preview-stage{height:clamp(160px,48vw,280px)}
+ .timeline{height:112px;min-height:112px;max-height:112px}
+}
