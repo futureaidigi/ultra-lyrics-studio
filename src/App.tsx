@@ -74,7 +74,14 @@ function App() {
   const [bitrate, setBitrate] = useState("16");
   const [exportOpen, setExportOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [exportFrames, setExportFrames] = useState(0);
+  const [exportTotalFrames, setExportTotalFrames] = useState(0);
+  const [aspectRatio, setAspectRatio] = useState<"16:9" | "9:16">("16:9");
+  const [muteVideoAudio, setMuteVideoAudio] = useState(false);
   const exportCanvasRef = useRef<HTMLCanvasElement>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const cancelExportRef = useRef(false);
+  const exportFrameRef = useRef<number | null>(null);
   const [playing, setPlaying] = useState(false);
   const [volume, setVolume] = useState(0.85);
   const [currentTime, setCurrentTime] = useState(0);
@@ -239,46 +246,118 @@ function App() {
     setNotice("Synced line " + (syncIndex + 1) + " at " + timeLabel(currentTime) + ".");
   };
   const clearSync = () => { setManualCues([]); setSyncIndex(0); setNotice("Manual lyric timing cleared."); };
+  const cancelExport = () => {
+    if (!exporting) return;
+    cancelExportRef.current = true;
+    if (exportFrameRef.current !== null) cancelAnimationFrame(exportFrameRef.current);
+    audioRef.current?.pause();
+    videoRef.current?.pause();
+    if (recorderRef.current && recorderRef.current.state !== "inactive") recorderRef.current.stop();
+    setNotice("Export cancelled. Partial file discarded.");
+  };
   const exportVideo = async () => {
     const canvas=exportCanvasRef.current;
     if(!canvas || exporting) return;
     if(!window.MediaRecorder || !canvas.captureStream){setNotice("Video export needs Chrome or Edge.");return;}
-    const sizes:Record<string,[number,number]>={"720p":[1280,720],"1080p":[1920,1080],"1440p":[2560,1440],"4K":[3840,2160]};
-    const [w,h]=sizes[quality]||sizes["1080p"]; canvas.width=w; canvas.height=h;
+    const base=Number(quality.replace("p","")) || 1080;
+    const w=aspectRatio==="16:9" ? Math.round(base*16/9) : base;
+    const h=aspectRatio==="16:9" ? base : Math.round(base*16/9);
+    canvas.width=w; canvas.height=h;
     const ctx=canvas.getContext("2d"); if(!ctx)return;
     const audio=audioRef.current, video=videoRef.current;
     if(!audio&&!video&&!activePreview){setNotice("Import audio or video before exporting.");return;}
     const mime=["video/webm;codecs=vp9","video/webm;codecs=vp8","video/webm"].find(v=>MediaRecorder.isTypeSupported(v));
     if(!mime){setNotice("WebM encoder unavailable in this browser.");return;}
-    const stream=canvas.captureStream(Number(fps));
-    const media=(audio||video) as (HTMLMediaElement & {captureStream?:()=>MediaStream})|null;
-    media?.captureStream?.().getAudioTracks().forEach(t=>stream.addTrack(t));
+    const fpsValue=Number(fps);
+    const stream=canvas.captureStream(fpsValue);
+    const capturedStreams:MediaStream[]=[];
+    const addAudioTracks=(element:HTMLMediaElement|null)=>{
+      if(!element)return;
+      const source=element as HTMLMediaElement & {captureStream?:()=>MediaStream;mozCaptureStream?:()=>MediaStream};
+      const captured=source.captureStream?.() ?? source.mozCaptureStream?.();
+      if(captured){capturedStreams.push(captured);captured.getAudioTracks().forEach(track=>stream.addTrack(track));}
+    };
+    if(audio)addAudioTracks(audio);
+    else if(video && !muteVideoAudio)addAudioTracks(video);
     const chunks:BlobPart[]=[];
     const recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:Math.min(150,Number(bitrate))*1000000});
+    recorderRef.current=recorder;
     const total=audio?.duration||video?.duration||duration;
     if(!Number.isFinite(total)||total<=0){stream.getTracks().forEach(t=>t.stop());setNotice("Wait for media duration to load.");return;}
+    const expectedFrames=Math.max(1,Math.ceil(total*fpsValue));
+    setExportFrames(0);setExportTotalFrames(expectedFrames);
     const draw=()=>{
-      if(audio && video && video.readyState>=1 && Math.abs(video.currentTime-audio.currentTime)>0.25){try{video.currentTime=audio.currentTime;}catch{}}
       ctx.fillStyle="#080a10";ctx.fillRect(0,0,w,h);
-      if(video&&video.readyState>=2&&video.videoWidth){const z=Math.max(w/video.videoWidth,h/video.videoHeight),dw=video.videoWidth*z,dh=video.videoHeight*z;ctx.drawImage(video,(w-dw)/2,(h-dh)/2,dw,dh);}
-      else if(activePreview?.kind==="image"){const img=document.querySelector(".preview-media") as HTMLImageElement|null;if(img?.complete&&img.naturalWidth){const z=Math.max(w/img.naturalWidth,h/img.naturalHeight),dw=img.naturalWidth*z,dh=img.naturalHeight*z;ctx.drawImage(img,(w-dw)/2,(h-dh)/2,dw,dh);}}
+      if(video&&video.readyState>=2&&video.videoWidth){
+        const z=Math.max(w/video.videoWidth,h/video.videoHeight),dw=video.videoWidth*z,dh=video.videoHeight*z;
+        ctx.drawImage(video,(w-dw)/2,(h-dh)/2,dw,dh);
+      } else if(activePreview?.kind==="image"){
+        const img=document.querySelector(".preview-media") as HTMLImageElement|null;
+        if(img?.complete&&img.naturalWidth){
+          const z=Math.max(w/img.naturalWidth,h/img.naturalHeight),dw=img.naturalWidth*z,dh=img.naturalHeight*z;
+          ctx.drawImage(img,(w-dw)/2,(h-dh)/2,dw,dh);
+        }
+      }
       const t=audio?.currentTime??video?.currentTime??0;
       const cue=[...cues].reverse().find(x=>t>=x.time&&(x.end===undefined||t<=x.end));
       const lyric=cue?.text??(cues.length?"":plainLines[0]??"");
-      if(lyric){ctx.font="bold "+Math.round(fontSize*h/720)+"px "+fontFamily;ctx.textAlign="center";ctx.textBaseline="middle";ctx.lineWidth=Math.max(3,h/180);ctx.strokeStyle="#000";ctx.fillStyle=textColor;ctx.strokeText(lyric,w/2,h*.82,w*.86);ctx.fillText(lyric,w/2,h*.82,w*.86);}
+      if(lyric){
+        const fontPx=Math.round(fontSize*h/(aspectRatio==="16:9"?720:1280));
+        ctx.font="bold "+fontPx+"px "+fontFamily;ctx.textAlign="center";ctx.textBaseline="middle";
+        ctx.lineWidth=Math.max(3,h/180);ctx.strokeStyle="#000";ctx.fillStyle=textColor;
+        const maxWidth=w*.86;const words=lyric.split(/\s+/);const lines:string[]=[];let line="";
+        words.forEach(word=>{const test=line?line+" "+word:word;if(ctx.measureText(test).width>maxWidth&&line){lines.push(line);line=word;}else line=test;});
+        if(line)lines.push(line);
+        const lineHeight=fontPx*1.2;
+        lines.forEach((part,i)=>{const y=h*.82+(i-(lines.length-1)/2)*lineHeight;ctx.strokeText(part,w/2,y,maxWidth);ctx.fillText(part,w/2,y,maxWidth);});
+      }
     };
     try{
       await document.fonts.ready;
+      cancelExportRef.current=false;
+      if(video)video.muted=Boolean(audio)||muteVideoAudio;
       if(audio){audio.currentTime=0;await audio.play();}
-      if(video){video.currentTime=0;if(!audio)video.muted=false;await video.play();}
+      if(video){video.currentTime=0;await video.play();}
       setExporting(true);
       recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
-      recorder.onstop=()=>{audio?.pause();video?.pause();const blob=new Blob(chunks,{type:mime}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="ultra-lyrics-studio.webm";a.click();window.setTimeout(()=>URL.revokeObjectURL(url),60000);stream.getTracks().forEach(t=>t.stop());setExporting(false);setNotice("Export complete: WebM "+quality+", "+fps+" fps, target "+bitrate+" Mbps.");};
-      recorder.onerror=()=>{audio?.pause();video?.pause();stream.getTracks().forEach(t=>t.stop());setExporting(false);setNotice("Export failed. Try lower settings.");};
+      recorder.onstop=()=>{
+        audio?.pause();video?.pause();
+        const cancelled=cancelExportRef.current;
+        if(!cancelled){
+          const blob=new Blob(chunks,{type:mime}),url=URL.createObjectURL(blob),a=document.createElement("a");
+          a.href=url;a.download="ultra-lyrics-studio.webm";a.click();
+          window.setTimeout(()=>URL.revokeObjectURL(url),60000);
+          setExportFrames(expectedFrames);
+          setNotice("Export complete: "+expectedFrames+"/"+expectedFrames+" frames · "+aspectRatio+" · "+quality+" · "+fps+" fps · target "+bitrate+" Mbps.");
+        }else setNotice("Export cancelled. No partial file was saved.");
+        stream.getTracks().forEach(t=>t.stop());
+        capturedStreams.forEach(mediaStream=>mediaStream.getTracks().forEach(t=>t.stop()));
+        recorderRef.current=null;exportFrameRef.current=null;setExporting(false);
+        if(video)video.muted=Boolean(selectedAudio);
+      };
+      recorder.onerror=()=>{
+        audio?.pause();video?.pause();stream.getTracks().forEach(t=>t.stop());
+        capturedStreams.forEach(mediaStream=>mediaStream.getTracks().forEach(t=>t.stop()));
+        recorderRef.current=null;setExporting(false);setNotice("Export failed. Try lower settings.");
+        if(video)video.muted=Boolean(selectedAudio);
+      };
       recorder.start(500);
-      const tick=()=>{draw();const t=audio?.currentTime??video?.currentTime??0;if(t>=total||audio?.ended||video?.ended)recorder.stop();else requestAnimationFrame(tick);};
-      requestAnimationFrame(tick);
-    }catch(e){stream.getTracks().forEach(t=>t.stop());setExporting(false);setNotice("Export failed: "+(e instanceof Error?e.message:"media error"));}
+      let frames=0;
+      const tick=()=>{
+        if(cancelExportRef.current)return;
+        draw();frames++;
+        if(frames%5===0||frames>=expectedFrames)setExportFrames(Math.min(frames,expectedFrames));
+        const t=audio?.currentTime??video?.currentTime??0;
+        if(t>=total||audio?.ended||video?.ended){if(recorder.state!=="inactive")recorder.stop();}
+        else exportFrameRef.current=requestAnimationFrame(tick);
+      };
+      exportFrameRef.current=requestAnimationFrame(tick);
+    }catch(e){
+      stream.getTracks().forEach(t=>t.stop());capturedStreams.forEach(mediaStream=>mediaStream.getTracks().forEach(t=>t.stop()));
+      recorderRef.current=null;setExporting(false);
+      if(video)video.muted=Boolean(selectedAudio);
+      setNotice("Export failed: "+(e instanceof Error?e.message:"media error"));
+    }
   };
   const renderPreview = () => {
     if (activePreview?.kind === "video") return <video ref={videoRef} className="preview-media" src={activePreview.url} playsInline preload="metadata" muted={Boolean(selectedAudio)} onLoadedMetadata={(e) => { if (!selectedAudio) setDuration(e.currentTarget.duration || 0); }} onTimeUpdate={(e) => { if (!selectedAudio) setCurrentTime(e.currentTarget.currentTime); }} onPlay={() => { if (!selectedAudio) setPlaying(true); }} onPause={() => { if (!selectedAudio) setPlaying(false); }} onEnded={() => { if (selectedAudio) audioRef.current?.pause(); setPlaying(false); }} onError={() => { setPlaying(false); setNotice("MP4 decode failed in Chrome. Try MP4 with H.264 video and AAC audio."); }} />;
@@ -299,8 +378,8 @@ function App() {
 
       <main className="studio">
         <section className="center-panel">
-          <div className="canvas-toolbar"><div><span className="eyebrow">LIVE PREVIEW</span><b>Scene preview</b></div><div className="canvas-tools"><span className="ratio-pill">16:9</span><span className="preview-quality">PREVIEW</span></div></div>
-          <div className="preview-stage"><div className="preview-frame">{renderPreview()}<div className="lyric-overlay" style={{fontFamily, fontSize, color: textColor}}>{previewLyric}</div></div></div>
+          <div className="canvas-toolbar"><div><span className="eyebrow">LIVE PREVIEW</span><b>Scene preview</b></div><div className="canvas-tools"><select className="ratio-select" aria-label="Preview aspect ratio" value={aspectRatio} onChange={e=>setAspectRatio(e.target.value as "16:9"|"9:16")}><option value="16:9">16:9</option><option value="9:16">9:16</option></select><span className="preview-quality">PREVIEW</span></div></div>
+          <div className="preview-stage"><div className="preview-frame" style={{aspectRatio:aspectRatio==="16:9"?"16 / 9":"9 / 16",width:aspectRatio==="16:9"?"min(100%, 920px)":"auto",height:aspectRatio==="9:16"?"100%":"auto"}}>{renderPreview()}<div className="lyric-overlay" style={{fontFamily, fontSize, color: textColor}}>{previewLyric}</div></div></div>
           <div className="transport">
             <button className="play-button" onClick={handlePlay}>{playing ? <Pause size={15} fill="currentColor"/> : <Play size={15} fill="currentColor"/>}</button>
             <span className="timecode">{timeLabel(currentTime)}</span>
@@ -369,7 +448,7 @@ function App() {
             <div className="control-row"><label className="control-label">Text color</label><input className="color-input" type="color" value={textColor} onChange={(e) => setTextColor(e.target.value)}/></div>
           </section>
           {mode === "advanced" && <section className="inspector-section"><div className="section-title"><span>ADVANCED EXPORT PROFILE</span><Download size={14}/></div>
-            <label className="control-label">Resolution</label><select value={quality} onChange={(e) => setQuality(e.target.value)}><option>720p</option><option>1080p</option><option>4K</option></select>
+            <label className="control-label">Aspect ratio</label><select value={aspectRatio} onChange={e=>setAspectRatio(e.target.value as "16:9"|"9:16")}><option value="16:9">16:9 Landscape</option><option value="9:16">9:16 Portrait</option></select><label className="control-label">Resolution</label><select value={quality} onChange={(e) => setQuality(e.target.value)}><option>720p</option><option>1080p</option><option>1440p</option><option>4K</option></select>
             <label className="control-label">Frame rate</label><select value={fps} onChange={(e) => setFps(e.target.value)}>{["24","25","30","50","60"].map((v) => <option key={v}>{v}</option>)}</select>
             <label className="control-label">Bitrate (Mbps)</label><select value={bitrate} onChange={(e) => setBitrate(e.target.value)}>{["8","16","25","40","60","80","100","120","150"].map((v) => <option key={v}>{v}</option>)}</select>
           </section>}
@@ -382,8 +461,10 @@ function App() {
         <label className="control-label">Resolution</label><select value={quality} disabled={exporting} onChange={e=>setQuality(e.target.value)}>{["720p","1080p","1440p","4K"].map(v=><option key={v}>{v}</option>)}</select>
         <label className="control-label">Frame rate</label><select value={fps} disabled={exporting} onChange={e=>setFps(e.target.value)}>{["24","25","30","50","60"].map(v=><option key={v}>{v}</option>)}</select>
         <label className="control-label">Bitrate (Mbps)</label><select value={bitrate} disabled={exporting} onChange={e=>setBitrate(e.target.value)}>{["8","16","25","40","60","80","100","120","150"].map(v=><option key={v}>{v}</option>)}</select>
-        <p className="muted-copy">Browser export saves WebM. 150 Mbps is a target; the browser encoder may cap it. Keep this tab open while rendering.</p>
-        <button className="wide-button" disabled={exporting} onClick={exportVideo}>{exporting?"Rendering…":"Start export"}</button>
+        <label className="export-check"><input type="checkbox" checked={muteVideoAudio} onChange={e=>setMuteVideoAudio(e.target.checked)} disabled={exporting}/> Mute original video audio</label>
+        <div className="export-progress-wrap"><div className="export-progress-meta"><b>{exporting?exportFrames:0} / {exporting?exportTotalFrames:0} frames</b><b>{exporting&&exportTotalFrames?Math.floor(exportFrames/exportTotalFrames*100):0}%</b></div><div className="export-progress"><div style={{width:(exporting&&exportTotalFrames?Math.min(100,exportFrames/exportTotalFrames*100):0)+"%"}}/></div></div>
+        <p className="muted-copy">Exports WebM in your browser. 150 Mbps is a requested target; the browser may cap it. Keep this tab open while rendering.</p>
+        {exporting?<button className="wide-button cancel-export-button" onClick={cancelExport}>Cancel export</button>:<button className="wide-button" onClick={exportVideo}>Start export</button>}
       </section></div>}
       <canvas ref={exportCanvasRef} className="export-canvas"/>
       {selectedAudio && <audio ref={audioRef} src={selectedAudio.url} preload="metadata" onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)} onTimeUpdate={(e) => { setCurrentTime(e.currentTarget.currentTime); syncVideoToAudio(e.currentTarget.currentTime); }} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => { setPlaying(false); videoRef.current?.pause(); }} onError={() => { setPlaying(false); setNotice("Audio decode failed. Try MP3 or AAC audio."); }}/>}
