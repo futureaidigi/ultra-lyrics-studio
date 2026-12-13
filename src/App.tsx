@@ -180,7 +180,7 @@ function App() {
   const karaokeEnd = activeCue?.end ?? nextCueTime ?? ((activeCue?.time ?? currentTime) + 3);
   const karaokeProgress = activeCue ? Math.max(0, Math.min(0.999, (currentTime - activeCue.time) / Math.max(0.25, karaokeEnd - activeCue.time))) : 0;
   const activeWordTimes = wordCueTimes[activeCueIndex];
-  const activeWordIndex = activeCue ? (activeWordTimes?.length ? activeWordTimes.filter(time=>currentTime>=time).length-1 : Math.floor(karaokeProgress * Math.max(1, activeCue.text.trim().split(/\\s+/).length))) : -1;
+  const activeWordIndex = activeCue ? (activeWordTimes?.length ? activeWordTimes.filter(time=>currentTime>=time).length-1 : Math.floor(karaokeProgress * Math.max(1, activeCue.text.trim().split(/\s+/).length))) : -1;
   const previewLyric = activeCue?.text ?? (effectiveCues.length ? "" : plainLines[0] ?? "");
   const activeLineStyle = lineStyles[activeCueIndex] ?? {};
   const selectedFontFamily = activeLineStyle.fontFamily ?? fontFamily;
@@ -487,11 +487,11 @@ function App() {
     if (parsedCues.length) setLyrics(source.map(cue => cue.text).join("\n"));
     setManualCues(next); setSyncIndex(next.length); setNotice("Lyric cue timing updated. Preview and export use the edited timing.");
   };
-  const updateWordTime = (cueIndex:number,wordIndex:number,value:number) => { const cue=effectiveCues[cueIndex]; if(!cue)return; const words=cue.text.trim().split(/\\s+/); const current=wordCueTimes[cueIndex]??words.map((_,i)=>cue.time+(i+.5)*((cue.end??effectiveCues[cueIndex+1]?.time??duration??cue.time+3)-cue.time)/words.length); const next=[...current]; next[wordIndex]=Math.max(cue.time,Math.min(value,cue.end??effectiveCues[cueIndex+1]?.time??duration??value)); setWordCueTimes(previous=>({...previous,[cueIndex]:next})); };
+  const updateWordTime = (cueIndex:number,wordIndex:number,value:number) => { const cue=effectiveCues[cueIndex]; if(!cue)return; const words=cue.text.trim().split(/\s+/); const current=wordCueTimes[cueIndex]??words.map((_,i)=>cue.time+(i+.5)*((cue.end??effectiveCues[cueIndex+1]?.time??duration??cue.time+3)-cue.time)/words.length); const next=[...current]; next[wordIndex]=Math.max(cue.time,Math.min(value,cue.end??effectiveCues[cueIndex+1]?.time??duration??value)); setWordCueTimes(previous=>({...previous,[cueIndex]:next})); };
   const autoTimeWords = () => {
     if (!effectiveCues.length || !duration) { setNotice("Load a song and add timed lyrics first."); return; }
     const next: Record<number, number[]> = {};
-    effectiveCues.forEach((cue,index)=>{ const words=cue.text.trim().split(/\\s+/); const end=cue.end??effectiveCues[index+1]?.time??duration; const span=Math.max(.25,end-cue.time); next[index]=words.map((_,wordIndex)=>{ const target=cue.time+(wordIndex+.5)*span/words.length; const nearby=beatMarkers.filter(mark=>Math.abs(mark-target)<Math.min(.22,span/Math.max(2,words.length))); return nearby.length?nearby.reduce((best,mark)=>Math.abs(mark-target)<Math.abs(best-target)?mark:best,nearby[0]):target; }); });
+    effectiveCues.forEach((cue,index)=>{ const words=cue.text.trim().split(/\s+/); const end=cue.end??effectiveCues[index+1]?.time??duration; const span=Math.max(.25,end-cue.time); next[index]=words.map((_,wordIndex)=>{ const target=cue.time+(wordIndex+.5)*span/words.length; const nearby=beatMarkers.filter(mark=>Math.abs(mark-target)<Math.min(.22,span/Math.max(2,words.length))); return nearby.length?nearby.reduce((best,mark)=>Math.abs(mark-target)<Math.abs(best-target)?mark:best,nearby[0]):target; }); });
     setWordCueTimes(next); setNotice("Audio-assisted word timing estimated for "+Object.keys(next).length+" lyric lines. Review timing in playback.");
   };
   const clearSync = () => { setManualCues([]); setSyncIndex(0); setNotice("Manual lyric timing cleared."); };
@@ -502,8 +502,8 @@ function App() {
     const generated = plainLines.map((text, index) => ({time: duration * index / count, end: duration * (index + 1) / count, text}));
     setManualCues(generated); setSyncIndex(count); setNotice("Auto timing created for " + count + " lines across the song. Review and fine-tune the cue points.");
   };
-  const applyTemplate = () => {
-    // A template must be usable as a standalone demo: media and lyrics are optional.
+  const applyPulseTemplate = () => {
+    // Fresh template: uses the currently uploaded media and lyrics, with a self-contained demo fallback.
     const demoLines = [
       "உன் நினைவில் நான் வாழ்கிறேன்",
       "வானம் முழுவதும் உன் நிறமே",
@@ -513,72 +513,108 @@ function App() {
       "Forever in this melody"
     ];
     const sourceLines = plainLines.length ? plainLines : demoLines;
-    const songLength = Math.max(18, duration || (selectedAudio ? 30 : sourceLines.length * 3));
     const stills = assets.filter(asset => asset.kind === "image");
+    const perImage = 5;
+    const imageLength = stills.length * perImage;
+    const existingCueEnd = Math.max(0,
+      ...parsedCues.map(cue => cue.end ?? cue.time + 3),
+      ...manualCues.map(cue => cue.end ?? cue.time + 3));
+    const timelineLength = Math.max(18, duration || 0, imageLength, existingCueEnd, sourceLines.length * 3);
     if (stills.length) {
-      const perImage = Math.max(4, Math.min(8, Math.round((songLength / stills.length / 4) * 10) / 10));
       setImageDurations(Object.fromEntries(stills.map(asset => [asset.id, perImage])));
       setSelectedAsset(stills[0].id);
-    } else {
-      setSelectedBackground("cinematic-0");
+    } else if (!activePreview) {
+      setSelectedBackground("space-0");
     }
-    const cues = parsedCues.length ? parsedCues : (manualCues.length ? manualCues : sourceLines.map((text,index)=>({time:index*songLength/Math.max(1,sourceLines.length),end:(index+1)*songLength/Math.max(1,sourceLines.length),text})));
+    const cues = parsedCues.length
+      ? parsedCues
+      : manualCues.length
+        ? manualCues
+        : sourceLines.map((text, index) => ({
+            time: index * timelineLength / Math.max(1, sourceLines.length),
+            end: (index + 1) * timelineLength / Math.max(1, sourceLines.length),
+            text
+          }));
     if (!parsedCues.length) setManualCues(cues);
+    if (!selectedAudio || !duration) setDuration(timelineLength);
     setCurrentTime(0);
     setPlaying(false);
-    const animationSet = ANIMATION_CATALOG.map(item=>item.value);
-    const effectSet = EFFECT_CATALOG.map(item=>item.value);
-    const layoutSet = LAYOUT_CATALOG.map(item=>item.value);
-    const palette = ["#ffffff","#ffe09a","#c9f7ff","#f5d8ff","#e5f0ff"];
-    const showcaseStyles: Record<number, LineStyle> = {};
-    const showcaseWords: Record<string,WordStyle> = {};
-    const showcaseTimes: Record<number,number[]> = {};
-    cues.forEach((cue,index) => {
-      showcaseStyles[index] = {
-        fontFamily:"Noto Sans Tamil", fontSize:[30,32,28,34,30][index%5],
-        color:palette[index%palette.length],
-        animation:animationSet[index%animationSet.length],
-        effect:effectSet[index%effectSet.length],
-        layout:layoutSet[index%layoutSet.length],
-        opacity:100, outline:index%3===0?2:1, shadow:72,
-        letterSpacing:0, lineSpacing:112+(index%3)*5,
-        animationSpeed:85+(index%3)*10, animationDelay:35,
-        keyframeStartScale:94, keyframeEndScale:100,
-        keyframeStartOpacity:0, keyframeEndOpacity:100
+
+    const animations = ["zoom-medium", "fade-medium", "slide-medium", "wave-medium", "glitch-soft", "type-medium"];
+    const effects = ["glow-soft", "gradient-medium", "karaoke-medium", "neon-soft", "shadow-medium", "glass-soft"];
+    const layouts = ["center-balanced", "bar-balanced", "box-balanced", "center-wide", "bottom-balanced", "center-cinema"];
+    const palette = ["#ffffff", "#ffe08a", "#a8f4ef", "#f5d8ff", "#c9dcff", "#ffd0a8"];
+    const nextStyles: Record<number, LineStyle> = {};
+    const nextWords: Record<string, WordStyle> = {};
+    const nextWordTimes: Record<number, number[]> = {};
+
+    cues.forEach((cue, index) => {
+      nextStyles[index] = {
+        fontFamily: "Noto Sans Tamil",
+        fontSize: [32, 30, 34, 31, 33, 30][index % 6],
+        color: palette[index % palette.length],
+        animation: animations[index % animations.length],
+        effect: effects[index % effects.length],
+        layout: layouts[index % layouts.length],
+        opacity: 100,
+        outline: 2,
+        shadow: 78,
+        letterSpacing: 0,
+        lineSpacing: 116,
+        animationSpeed: 100,
+        animationDelay: 45,
+        keyframeStartScale: 92,
+        keyframeEndScale: 100,
+        keyframeStartOpacity: 0,
+        keyframeEndOpacity: 100
       };
-      const words=cue.text.trim().split(/\s+/);
-      const endTime=cue.end??cues[index+1]?.time??songLength;
-      showcaseTimes[index]=words.map((_,wordIndex)=>cue.time+(wordIndex+.5)*Math.max(.25,endTime-cue.time)/Math.max(1,words.length));
-      words.forEach((_,wordIndex)=>{ showcaseWords[index+"-"+wordIndex]={color:wordIndex%3===1?"#ffd978":wordIndex%3===2?"#a8f4ef":"#ffffff",fontSize:wordIndex%4===1?108:100,fontWeight:wordIndex%2===0?800:600}; });
+      const words = cue.text.trim().split(/\s+/);
+      const cueEnd = cue.end ?? cues[index + 1]?.time ?? timelineLength;
+      nextWordTimes[index] = words.map((_, wordIndex) =>
+        cue.time + (wordIndex + 0.5) * Math.max(0.25, cueEnd - cue.time) / Math.max(1, words.length)
+      );
+      words.forEach((_, wordIndex) => {
+        nextWords[index + "-" + wordIndex] = {
+          color: wordIndex % 3 === 1 ? "#ffe08a" : wordIndex % 3 === 2 ? "#a8f4ef" : "#ffffff",
+          fontSize: wordIndex % 4 === 1 ? 110 : 100,
+          fontWeight: wordIndex % 2 === 0 ? 800 : 600
+        };
+      });
     });
-    setLineStyles(showcaseStyles);
-    setWordStyles(showcaseWords);
-    setWordCueTimes(showcaseTimes);
-    setLyricLayers([
-      {id:"future-showcase-kicker",name:"Showcase title",text:"ULTIMATE LYRIC SHOWCASE",x:50,y:12,fontSize:18,color:"#b9f4ec",visible:true},
-      {id:"future-showcase-subtitle",name:"Subtitle / translation",text:"LYRICS • IMAGE • MOTION",x:50,y:20,fontSize:13,color:"#ffffff",visible:false},
-      {id:"future-showcase-artist",name:"Artist name",text:"ARTIST NAME",x:50,y:28,fontSize:15,color:"#ffe09a",visible:false},
-      {id:"future-showcase-hook",name:"Hook line",text:"YOUR FAVOURITE LINE",x:50,y:84,fontSize:18,color:"#ffe09a",visible:false},
-      {id:"future-showcase-credit",name:"Credits",text:"MUSIC VIDEO • LYRIC EDITION",x:50,y:90,fontSize:12,color:"#ffffff",visible:true},
-      {id:"future-showcase-tag",name:"Section tag",text:"VERSE / CHORUS",x:14,y:42,fontSize:12,color:"#a8f4ef",visible:false},
-      {id:"future-showcase-echo",name:"Lyric echo",text:"WORD BY WORD",x:86,y:42,fontSize:12,color:"#f5d8ff",visible:false},
-      {id:"future-showcase-footer",name:"Feature signature",text:"WORD SYNC • MOTION • TYPE",x:50,y:96,fontSize:11,color:"#ffe09a",visible:false}
-    ]);
+
+    setLineStyles(nextStyles);
+    setWordStyles(nextWords);
+    setWordCueTimes(nextWordTimes);
     setStylePresets([
-      {id:"showcase-cinema",name:"Showcase · Cinema",style:{fontFamily:"Noto Sans Tamil",fontSize:32,color:"#ffffff",animation:"fade-medium",effect:"glow-soft",layout:"center-cinema",opacity:100,outline:2,shadow:75,lineSpacing:118}},
-      {id:"showcase-karaoke",name:"Showcase · Karaoke",style:{fontFamily:"Noto Sans Tamil",fontSize:30,color:"#ffe09a",animation:"wave-medium",effect:"karaoke-medium",layout:"bar-balanced",opacity:100,outline:2,shadow:70,lineSpacing:115}},
-      {id:"showcase-bold",name:"Showcase · Bold",style:{fontFamily:"Noto Sans Tamil",fontSize:34,color:"#c9f7ff",animation:"zoom-soft",effect:"neon-soft",layout:"box-balanced",opacity:100,outline:2,shadow:80,lineSpacing:112}}
+      {id:"pulse-cinema",name:"Pulse · Cinema",style:{fontFamily:"Noto Sans Tamil",fontSize:32,color:"#ffffff",animation:"zoom-medium",effect:"glow-soft",layout:"center-balanced",opacity:100,outline:2,shadow:78,lineSpacing:116}},
+      {id:"pulse-karaoke",name:"Pulse · Karaoke",style:{fontFamily:"Noto Sans Tamil",fontSize:30,color:"#ffe08a",animation:"wave-medium",effect:"karaoke-medium",layout:"bar-balanced",opacity:100,outline:2,shadow:70,lineSpacing:116}},
+      {id:"pulse-neon",name:"Pulse · Neon",style:{fontFamily:"Noto Sans Tamil",fontSize:34,color:"#a8f4ef",animation:"glitch-soft",effect:"neon-soft",layout:"box-balanced",opacity:100,outline:2,shadow:80,lineSpacing:112}}
+    ]);
+    setLyricLayers([
+      {id:"pulse-title",name:"Opening title",text:"AURORA PULSE",x:50,y:13,fontSize:18,color:"#a8f4ef",visible:true},
+      {id:"pulse-subtitle",name:"Subtitle",text:"YOUR STORY IN MOTION",x:50,y:20,fontSize:12,color:"#ffffff",visible:false},
+      {id:"pulse-credit",name:"Closing credit",text:"LYRICS • LIGHT • MOTION",x:50,y:90,fontSize:12,color:"#ffe08a",visible:true}
     ]);
     setAspectRatio("16:9");
-    setFontFamily("Noto Sans Tamil"); setFontSize(32); setTextColor("#ffffff");
-    setLyricPosition({x:50,y:67});
-    setLyricAnimation("fade-medium"); setTextEffect("glow-soft"); setLyricLayout("center-balanced");
-    setTextOpacity(100); setOutlineThickness(2); setShadowIntensity(75);
-    setLetterSpacing(0); setLineSpacing(116); setAnimationSpeed(95); setAnimationDelay(35);
+    setFontFamily("Noto Sans Tamil");
+    setFontSize(32);
+    setTextColor("#ffffff");
+    setLyricPosition({x:50,y:65});
+    setLyricAnimation("zoom-medium");
+    setTextEffect("glow-soft");
+    setLyricLayout("center-balanced");
+    setTextOpacity(100);
+    setOutlineThickness(2);
+    setShadowIntensity(78);
+    setLetterSpacing(0);
+    setLineSpacing(116);
+    setAnimationSpeed(100);
+    setAnimationDelay(45);
     setImageEffect("dreamy");
-    setActiveTemplate("future-showcase");
+    setSelectedBackground("space-0");
+    setActiveTemplate("pulse-story");
     setActiveTab("templates");
-    setNotice((selectedAudio ? "Template applied to your song and lyrics." : "Standalone demo template applied with sample Tamil and English lyrics. Upload your own song, images and lyrics to replace the demo.") + " Styles, word timing estimates, keyframes and 8 editable layers are ready.");
+    setNotice("Aurora Pulse template applied. Press Play: uploaded images and lyrics preview together; no soundtrack is required for image-only preview.");
   };
   const removeAppliedTemplate = () => {
     setActiveTemplate(null); setLyricLayers([]); setWordStyles({}); setWordCueTimes({}); setStylePresets([]); setImageEffect("none"); setLyricAnimation("fade-up");
@@ -587,7 +623,7 @@ function App() {
     setLineStyles({}); setTextEffect("none"); setLyricLayout("center");
     setTextOpacity(100); setOutlineThickness(3); setShadowIntensity(65);
     setLetterSpacing(0); setLineSpacing(120); setAnimationSpeed(100); setAnimationDelay(70);
-    setNotice("Future Showcase removed. Your song, images and lyrics are kept; showcase styling and sample layers were cleared.");
+    setNotice("Template removed. Your song, images and lyrics are kept; template styling and sample layers were cleared.");
   };
   const cancelExport = () => {
     if (!exporting) return;
@@ -664,7 +700,7 @@ function App() {
         else if(drawAnimation.startsWith("glow")){ctx.globalAlpha=0.88+Math.sin(t*3)*0.12;} else if(drawAnimation.startsWith("blur")){ctx.globalAlpha=phase;} else {ctx.globalAlpha=1;}
         let fontPx=Math.round((cueStyle.fontSize??fontSize)*h/(aspectRatio==="16:9"?720:1280));
         ctx.font="bold "+fontPx+"px "+drawFontFamily;
-        const widthCap=w*.84; while(fontPx>16&&Math.max(...lyric.split(/\\s+/).map(word=>ctx.measureText(word).width))>widthCap){fontPx-=1;ctx.font="bold "+fontPx+"px "+drawFontFamily;}
+        const widthCap=w*.84; while(fontPx>16&&Math.max(...lyric.split(/\s+/).map(word=>ctx.measureText(word).width))>widthCap){fontPx-=1;ctx.font="bold "+fontPx+"px "+drawFontFamily;}
         ctx.textAlign=drawLayout.startsWith("left")?"left":drawLayout.startsWith("right")?"right":"center";ctx.textBaseline="middle";
         ctx.globalAlpha*=drawOpacity*keyOpacity;ctx.translate(w/2,activeTemplate==="future-showcase"?h*(lyricPosition.y/100):h*.82);ctx.scale(keyScale,keyScale);ctx.translate(-w/2,activeTemplate==="future-showcase"?-h*(lyricPosition.y/100):-h*.82);ctx.shadowColor=drawEffect.startsWith("neon")||drawEffect.startsWith("glow")?"#69dfff":drawEffect.startsWith("metal")||drawEffect==="gold"?"#b97922":"rgba(0,0,0,"+drawShadow+")";ctx.shadowBlur=drawEffect.startsWith("neon")||drawEffect.startsWith("glow")?fontPx*.45:drawEffect.startsWith("glow")?fontPx*.3:fontPx*.12*drawShadow;ctx.shadowOffsetX=drawEffect.startsWith("shadow")?fontPx*.09:2;ctx.shadowOffsetY=drawEffect.startsWith("shadow")?fontPx*.09:3;ctx.lineWidth=drawOutline;ctx.strokeStyle=drawEffect.startsWith("outline")||drawEffect.startsWith("stroke")?"#fff":"rgba(0,0,0,.9)";ctx.fillStyle=drawEffect.startsWith("metal")||drawEffect==="gold"?"#ffd36f":drawColor;
         const maxWidth=w*.86;const words=lyric.split(/\s+/);const tokens=drawAnimation.startsWith("letter")||drawAnimation.startsWith("type")?Array.from(lyric):words;
@@ -729,7 +765,7 @@ function App() {
       setNotice("Export failed: "+(e instanceof Error?e.message:"media error"));
     }
   };
-  const renderPreviewWords = () => { const words=selectedAnimation.startsWith("letter")?Array.from(previewLyric):previewLyric.split(/\\s+/); const motion=selectedAnimation.startsWith("kinetic")||selectedAnimation.startsWith("letter")||selectedAnimation.startsWith("type")||selectedAnimation.startsWith("wave"); return <span className="kinetic-lyric-line">{words.map((word,index)=>{const wordStyle=wordStyles[activeCueIndex+"-"+index]??{};return <span key={activeCueIndex+"-"+index} className={motion?"kinetic-word":"lyric-word"} style={{animationDelay:(index*(selectedAnimation.startsWith("letter")?35:selectedAnimationDelay))+"ms",animationDuration:(.62*100/selectedAnimationSpeed)+"s",color:wordStyle.color??(index===activeWordIndex?"#ffe16b":undefined),fontSize:wordStyle.fontSize?wordStyle.fontSize+"%":undefined,fontWeight:wordStyle.fontWeight??undefined,textShadow:index===activeWordIndex?"0 0 10px #ffd54a,0 0 22px #ffb300":undefined}}>{word}{selectedAnimation.startsWith("letter")?"":" "}</span>})}</span>; };
+  const renderPreviewWords = () => { const words=selectedAnimation.startsWith("letter")?Array.from(previewLyric):previewLyric.split(/\s+/); const motion=selectedAnimation.startsWith("kinetic")||selectedAnimation.startsWith("letter")||selectedAnimation.startsWith("type")||selectedAnimation.startsWith("wave"); return <span className="kinetic-lyric-line">{words.map((word,index)=>{const wordStyle=wordStyles[activeCueIndex+"-"+index]??{};return <span key={activeCueIndex+"-"+index} className={motion?"kinetic-word":"lyric-word"} style={{animationDelay:(index*(selectedAnimation.startsWith("letter")?35:selectedAnimationDelay))+"ms",animationDuration:(.62*100/selectedAnimationSpeed)+"s",color:wordStyle.color??(index===activeWordIndex?"#ffe16b":undefined),fontSize:wordStyle.fontSize?wordStyle.fontSize+"%":undefined,fontWeight:wordStyle.fontWeight??undefined,textShadow:index===activeWordIndex?"0 0 10px #ffd54a,0 0 22px #ffb300":undefined}}>{word}{selectedAnimation.startsWith("letter")?"":" "}</span>})}</span>; };
   const renderPreview = () => {
     if (activePreview?.kind === "video") return <video ref={videoRef} className="preview-media" src={activePreview.url} playsInline preload="metadata" muted={Boolean(selectedAudio) || muteVideoAudio} onLoadedMetadata={(e) => { if (!selectedAudio) setDuration(e.currentTarget.duration || 0); }} onTimeUpdate={(e) => { if (!selectedAudio) setCurrentTime(e.currentTarget.currentTime); }} onPlay={() => { if (!selectedAudio) setPlaying(true); }} onPause={() => { if (!selectedAudio) setPlaying(false); }} onEnded={() => { if (selectedAudio) audioRef.current?.pause(); setPlaying(false); }} onError={() => { setPlaying(false); setNotice("MP4 decode failed in Chrome. Try MP4 with H.264 video and AAC audio."); }} />;
     if (activePreview?.kind === "image") return <img key={activeTemplate ? activePreview.id : undefined} className={"preview-media " + (activeTemplate ? "template-image template-image-" + imageEffect : "")} style={{filter:imageEffect==="warm-film"?"sepia(.16) saturate(1.12) brightness(1.04)":imageEffect==="dreamy"?"saturate(1.16) brightness(1.08)":imageEffect==="vignette"?"contrast(1.08) brightness(.92)":"none"}} src={activePreview.url} alt={activePreview.file.name} />;
@@ -803,7 +839,7 @@ function App() {
             <div className="lyric-timing-tools"><button className="text-button" onClick={autoTimeLyrics}>Auto-time all lines</button><button className="text-button" onClick={autoTimeWords}>Audio-assisted word timing</button><label className="beat-snap-toggle"><input type="checkbox" checked={snapToBeat} onChange={e=>setSnapToBeat(e.target.checked)}/> Snap manual sync to nearest beat peak ({beatMarkers.length})</label></div>
             {(parsedCues.length ? parsedCues : manualCues).map((cue,index)=><div className="cue-time-row" key={"cue-time-"+index}><span className="cue-time-text">{index+1}. {cue.text}</span><label>Start<input type="number" min="0" step="0.05" value={cue.time.toFixed(2)} onChange={e=>editCueTiming(index,"time",Number(e.target.value))}/></label><label>End<input type="number" min="0" step="0.05" value={(cue.end ?? (parsedCues[index+1]?.time ?? duration ?? cue.time+3)).toFixed(2)} onChange={e=>editCueTiming(index,"end",Number(e.target.value))}/></label></div>)}
             <div className="section-title"><span>MULTI-LAYER LYRICS · {lyricLayers.length}/80</span><button className="text-button" onClick={addLyricLayer} disabled={lyricLayers.length>=80}>+ Add text layer</button></div>{lyricLayers.map(layer=><div className="lyric-layer-editor" key={layer.id}><div className="control-row"><b>{layer.name}</b><button className="text-button" onClick={()=>removeLyricLayer(layer.id)}>Remove</button></div><input aria-label={layer.name+" text"} value={layer.text} placeholder="Type extra lyric / translation / hook" onChange={e=>updateLyricLayer(layer.id,{text:e.target.value})}/><div className="control-row"><label>Position X</label><input type="range" min="5" max="95" value={layer.x} onChange={e=>updateLyricLayer(layer.id,{x:Number(e.target.value)})}/><label>Y</label><input type="range" min="5" max="95" value={layer.y} onChange={e=>updateLyricLayer(layer.id,{y:Number(e.target.value)})}/></div><div className="control-row"><label>Size</label><input type="range" min="12" max="90" value={layer.fontSize} onChange={e=>updateLyricLayer(layer.id,{fontSize:Number(e.target.value)})}/><input className="color-input" type="color" value={layer.color} onChange={e=>updateLyricLayer(layer.id,{color:e.target.value})}/><label><input type="checkbox" checked={layer.visible} onChange={e=>updateLyricLayer(layer.id,{visible:e.target.checked})}/> Show</label></div></div>)}
-            {activeCueIndex>=0&&effectiveCues[activeCueIndex]&&<div className="word-timing-editor"><div className="section-title"><span>WORD-LEVEL TIMING</span><span>{effectiveCues[activeCueIndex].text.split(/\\s+/).length} words</span></div>{effectiveCues[activeCueIndex].text.trim().split(/\\s+/).map((word,index)=>{const cue=effectiveCues[activeCueIndex];const times=wordCueTimes[activeCueIndex]??cue.text.trim().split(/\\s+/).map((_,i)=>cue.time+(i+.5)*((cue.end??effectiveCues[activeCueIndex+1]?.time??duration??cue.time+3)-cue.time)/cue.text.trim().split(/\\s+/).length);return <label className="word-time-row" key={index}><span>{word}</span><input type="number" min={cue.time} step="0.01" value={(times[index]??cue.time).toFixed(2)} onChange={e=>updateWordTime(activeCueIndex,index,Number(e.target.value))}/></label>})}</div>}
+            {activeCueIndex>=0&&effectiveCues[activeCueIndex]&&<div className="word-timing-editor"><div className="section-title"><span>WORD-LEVEL TIMING</span><span>{effectiveCues[activeCueIndex].text.split(/\s+/).length} words</span></div>{effectiveCues[activeCueIndex].text.trim().split(/\s+/).map((word,index)=>{const cue=effectiveCues[activeCueIndex];const times=wordCueTimes[activeCueIndex]??cue.text.trim().split(/\s+/).map((_,i)=>cue.time+(i+.5)*((cue.end??effectiveCues[activeCueIndex+1]?.time??duration??cue.time+3)-cue.time)/cue.text.trim().split(/\s+/).length);return <label className="word-time-row" key={index}><span>{word}</span><input type="number" min={cue.time} step="0.01" value={(times[index]??cue.time).toFixed(2)} onChange={e=>updateWordTime(activeCueIndex,index,Number(e.target.value))}/></label>})}</div>}
             <button className="text-button" onClick={clearSync}>Clear manual timing</button>
           </section>}
           {activeTab === "fonts" && <section className="panel-content">
@@ -815,13 +851,24 @@ function App() {
           {activeTab === "templates" && <section className="panel-content"><div className="section-title"><span>BACKGROUND GALLERY</span><span className="count">100 MIXED STYLES</span></div>
             <p className="muted-copy">Cinematic · Nature · Romance · Anime · Devotional · Abstract · Space · Urban · Dream · Ocean</p>
             <div className="background-style-grid">{BACKGROUND_CATALOG.map(item=><button key={item.id} className={"background-style-tile "+(selectedBackground===item.id?"selected":"")} style={{background:item.css}} title={item.label} onClick={()=>setSelectedBackground(item.id)}><span>{item.label}</span></button>)}</div>
-            <div className="section-title"><span>LYRICS TEMPLATES</span><span className="count">FEATURE DEMO</span></div>
-            <article className={"template-card kinetic-template-card aurora-template-card " + (activeTemplate === "future-showcase" ? "template-active" : "")}>
-              <div className="template-preview template-preview-aurora template-preview-showcase"><span className="template-kicker">ULTIMATE FEATURE TEST · FULL STUDIO DEMO</span><b>STYLE<br/>EVERY<br/>WORD</b><span className="template-preview-line">Check image backgrounds, Tamil lyrics, word sync, motion, effects and layers.</span><span className="kinetic-preview-side">TYPE / KARAOKE / LAYERS</span></div>
-              <div className="template-card-copy"><div className="template-card-title"><b>Ultimate Feature Test</b><span className="template-tag">16:9 · Full QA Demo</span></div>
-                <p>A full feature-demo template that loads varied per-line motion, text effects, layouts, word-level styling, karaoke timing, keyframes, multi-layer titles and sample presets so you can inspect them while the song plays.</p>
-                <ul><li>Uses all 100-item animation, effect and layout catalogs; cycles styles across your lyric lines</li><li>Word-level colours, sizes, weights and estimated karaoke timing</li><li>Keyframe motion, extra text layers and three sample presets</li><li>100 mixed background looks, uploaded image/video slideshow and protected lyric safe area</li></ul>
-                <button className="wide-button" onClick={applyTemplate}>{activeTemplate === "future-showcase" ? "Re-apply Ultimate Feature Test" : "Apply Ultimate Feature Test"}</button>
+            <div className="section-title"><span>NEW LYRICS TEMPLATE</span><span className="count">IMAGE + LYRICS QA</span></div>
+            <article className={"template-card kinetic-template-card aurora-template-card " + (activeTemplate === "pulse-story" ? "template-active" : "")}>
+              <div className="template-preview template-preview-aurora">
+                <span className="template-kicker">NEW · AURORA PULSE</span>
+                <b>YOUR<br/>STORY<br/>IN MOTION</b>
+                <span className="template-preview-line">Tamil lyrics · image slideshow · word motion</span>
+                <span className="kinetic-preview-side">PLAY / PAUSE / SYNC</span>
+              </div>
+              <div className="template-card-copy">
+                <div className="template-card-title"><b>Aurora Pulse</b><span className="template-tag">16:9 · Preview Test</span></div>
+                <p>A fresh template, separate from Ultimate Feature Test. It applies to your current uploads and creates sample Tamil/English lines only when your lyrics are empty.</p>
+                <ul>
+                  <li>Uses your uploaded images as a timed slideshow</li>
+                  <li>Uses your own LRC/SRT or plain lyric lines</li>
+                  <li>Image + lyrics preview can play without an audio track</li>
+                  <li>Word colour, estimated word timing and motion presets</li>
+                </ul>
+                <button className="wide-button" onClick={applyPulseTemplate}>{activeTemplate === "pulse-story" ? "Re-apply Aurora Pulse" : "Apply New Aurora Pulse"}</button>
               </div>
             </article>
             {activeTemplate && <button className="remove-template-button" onClick={removeAppliedTemplate}><X size={13}/> Remove applied template</button>}
@@ -851,7 +898,7 @@ function App() {
             <div className="control-row"><label className="control-label">Letter spacing</label><b>{selectedLetterSpacing}px</b></div><input type="range" min="-2" max="12" value={selectedLetterSpacing} onChange={e=>{const v=Number(e.target.value);setLetterSpacing(v);updateActiveLineStyle({letterSpacing:v});}}/>
             <div className="control-row"><label className="control-label">Line spacing</label><b>{selectedLineSpacing}%</b></div><input type="range" min="90" max="220" value={selectedLineSpacing} onChange={e=>{const v=Number(e.target.value);setLineSpacing(v);updateActiveLineStyle({lineSpacing:v});}}/>
             <div className="control-row"><label className="control-label">Animation speed</label><b>{selectedAnimationSpeed}%</b></div><input type="range" min="25" max="250" value={selectedAnimationSpeed} onChange={e=>{const v=Number(e.target.value);setAnimationSpeed(v);updateActiveLineStyle({animationSpeed:v});}}/>
-            <div className="section-title"><span>WORD TYPOGRAPHY</span><span>PER WORD</span></div>{activeCueIndex>=0&&effectiveCues[activeCueIndex]&&<><label className="control-label">Select word</label><select value={selectedWordIndex} onChange={e=>setSelectedWordIndex(Number(e.target.value))}>{effectiveCues[activeCueIndex].text.trim().split(/\\s+/).map((word,index)=><option key={index} value={index}>{index+1}. {word}</option>)}</select><div className="control-row"><label className="control-label">Word colour</label><input className="color-input" type="color" value={wordStyles[activeCueIndex+"-"+selectedWordIndex]?.color??selectedTextColor} onChange={e=>setActiveWordStyle({color:e.target.value})}/></div><div className="control-row"><label className="control-label">Word size</label><b>{wordStyles[activeCueIndex+"-"+selectedWordIndex]?.fontSize??100}%</b></div><input type="range" min="50" max="200" value={wordStyles[activeCueIndex+"-"+selectedWordIndex]?.fontSize??100} onChange={e=>setActiveWordStyle({fontSize:Number(e.target.value)})}/><div className="control-row"><label className="control-label">Word weight</label><select value={wordStyles[activeCueIndex+"-"+selectedWordIndex]?.fontWeight??700} onChange={e=>setActiveWordStyle({fontWeight:Number(e.target.value)})}><option value="400">Regular</option><option value="600">Semi-bold</option><option value="700">Bold</option><option value="900">Black</option></select></div></>}
+            <div className="section-title"><span>WORD TYPOGRAPHY</span><span>PER WORD</span></div>{activeCueIndex>=0&&effectiveCues[activeCueIndex]&&<><label className="control-label">Select word</label><select value={selectedWordIndex} onChange={e=>setSelectedWordIndex(Number(e.target.value))}>{effectiveCues[activeCueIndex].text.trim().split(/\s+/).map((word,index)=><option key={index} value={index}>{index+1}. {word}</option>)}</select><div className="control-row"><label className="control-label">Word colour</label><input className="color-input" type="color" value={wordStyles[activeCueIndex+"-"+selectedWordIndex]?.color??selectedTextColor} onChange={e=>setActiveWordStyle({color:e.target.value})}/></div><div className="control-row"><label className="control-label">Word size</label><b>{wordStyles[activeCueIndex+"-"+selectedWordIndex]?.fontSize??100}%</b></div><input type="range" min="50" max="200" value={wordStyles[activeCueIndex+"-"+selectedWordIndex]?.fontSize??100} onChange={e=>setActiveWordStyle({fontSize:Number(e.target.value)})}/><div className="control-row"><label className="control-label">Word weight</label><select value={wordStyles[activeCueIndex+"-"+selectedWordIndex]?.fontWeight??700} onChange={e=>setActiveWordStyle({fontWeight:Number(e.target.value)})}><option value="400">Regular</option><option value="600">Semi-bold</option><option value="700">Bold</option><option value="900">Black</option></select></div></>}
             <div className="section-title"><span>KEYFRAME ANIMATION</span><span>PER LINE</span></div><div className="control-row"><label className="control-label">Start scale</label><b>{keyframeStartScale}%</b></div><input type="range" min="40" max="160" value={keyframeStartScale} onChange={e=>updateActiveLineStyle({keyframeStartScale:Number(e.target.value)})}/><div className="control-row"><label className="control-label">End scale</label><b>{keyframeEndScale}%</b></div><input type="range" min="40" max="160" value={keyframeEndScale} onChange={e=>updateActiveLineStyle({keyframeEndScale:Number(e.target.value)})}/><div className="control-row"><label className="control-label">Start opacity</label><b>{keyframeStartOpacity}%</b></div><input type="range" min="0" max="100" value={keyframeStartOpacity} onChange={e=>updateActiveLineStyle({keyframeStartOpacity:Number(e.target.value)})}/><div className="control-row"><label className="control-label">End opacity</label><b>{keyframeEndOpacity}%</b></div><input type="range" min="0" max="100" value={keyframeEndOpacity} onChange={e=>updateActiveLineStyle({keyframeEndOpacity:Number(e.target.value)})}/>
             <div className="control-row"><label className="control-label">Word / letter delay</label><b>{selectedAnimationDelay}ms</b></div><input type="range" min="0" max="300" step="10" value={selectedAnimationDelay} onChange={e=>{const v=Number(e.target.value);setAnimationDelay(v);updateActiveLineStyle({animationDelay:v});}}/>
             <div className="control-row"><label className="control-label">Lyric position Y</label><b>{Math.round(lyricPosition.y)}%</b></div><input type="range" min={activeTemplate==="future-showcase"?48:5} max={activeTemplate==="future-showcase"?86:95} value={lyricPosition.y} onChange={e=>setLyricPosition(v=>({...v,y:Number(e.target.value)}))}/>
