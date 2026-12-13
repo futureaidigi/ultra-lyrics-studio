@@ -8,7 +8,10 @@ import {
 type Asset = { id: string; file: File; url: string; kind: "image" | "video" | "audio" | "subtitle" | "font" };
 type Tab = "media" | "lyrics" | "fonts" | "templates" | "effects";
 type LyricCue = { time: number; text: string; end?: number };
-type LyricAnimation = "fade-up" | "beat-pop" | "soft-glow" | "slide-left" | "kinetic-words";
+type LyricAnimation = "fade-up" | "beat-pop" | "soft-glow" | "slide-left" | "slide-right" | "slide-up" | "slide-down" | "bounce" | "typewriter" | "letter" | "wave" | "blur-reveal" | "kinetic-words";
+type TextEffect = "none" | "neon" | "soft-glow" | "shadow-3d" | "double-shadow" | "outline" | "gradient" | "gold" | "reflection" | "blur-trail" | "karaoke";
+type LyricLayout = "single" | "two-line" | "stack" | "center" | "left" | "right" | "highlight-bar" | "rounded-box" | "underline" | "bracket" | "circle";
+type LineStyle = {fontFamily?:string;fontSize?:number;color?:string;animation?:LyricAnimation;effect?:TextEffect;layout?:LyricLayout;opacity?:number;outline?:number;shadow?:number;letterSpacing?:number;lineSpacing?:number;animationSpeed?:number;animationDelay?:number};
 type ImageEffect = "warm-film" | "dreamy" | "vignette" | "none";
 
 
@@ -87,6 +90,16 @@ function App() {
   const [activeTemplate, setActiveTemplate] = useState<string | null>(null);
   const [lyricAnimation, setLyricAnimation] = useState<LyricAnimation>("fade-up");
   const [imageEffect, setImageEffect] = useState<ImageEffect>("warm-film");
+  const [lineStyles, setLineStyles] = useState<Record<number, LineStyle>>({});
+  const [textEffect, setTextEffect] = useState<TextEffect>("shadow-3d");
+  const [lyricLayout, setLyricLayout] = useState<LyricLayout>("center");
+  const [textOpacity, setTextOpacity] = useState(100);
+  const [outlineThickness, setOutlineThickness] = useState(3);
+  const [shadowIntensity, setShadowIntensity] = useState(65);
+  const [letterSpacing, setLetterSpacing] = useState(0);
+  const [lineSpacing, setLineSpacing] = useState(120);
+  const [animationSpeed, setAnimationSpeed] = useState(100);
+  const [animationDelay, setAnimationDelay] = useState(70);
   const imageCacheRef = useRef<Record<string, HTMLImageElement>>({});
   const exportCanvasRef = useRef<HTMLCanvasElement>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -118,6 +131,24 @@ function App() {
   const activeCue = [...effectiveCues].reverse().find((cue) => currentTime >= cue.time && (cue.end === undefined || currentTime <= cue.end));
   const activeCueIndex = effectiveCues.findIndex((cue) => cue === activeCue);
   const previewLyric = activeCue?.text ?? (effectiveCues.length ? "" : plainLines[0] ?? "");
+  const activeLineStyle = lineStyles[activeCueIndex] ?? {};
+  const selectedFontFamily = activeLineStyle.fontFamily ?? fontFamily;
+  const selectedFontSize = activeLineStyle.fontSize ?? fontSize;
+  const selectedTextColor = activeLineStyle.color ?? textColor;
+  const selectedAnimation = activeLineStyle.animation ?? lyricAnimation;
+  const selectedTextEffect = activeLineStyle.effect ?? textEffect;
+  const selectedLayout = activeLineStyle.layout ?? lyricLayout;
+  const selectedOpacity = activeLineStyle.opacity ?? textOpacity;
+  const selectedOutline = activeLineStyle.outline ?? outlineThickness;
+  const selectedShadow = activeLineStyle.shadow ?? shadowIntensity;
+  const selectedLetterSpacing = activeLineStyle.letterSpacing ?? letterSpacing;
+  const selectedLineSpacing = activeLineStyle.lineSpacing ?? lineSpacing;
+  const selectedAnimationSpeed = activeLineStyle.animationSpeed ?? animationSpeed;
+  const selectedAnimationDelay = activeLineStyle.animationDelay ?? animationDelay;
+  const updateActiveLineStyle = (patch: LineStyle) => {
+    if (activeCueIndex < 0) { setNotice("Play or select a timed lyric line before setting its individual style."); return; }
+    setLineStyles(previous => ({...previous,[activeCueIndex]:{...previous[activeCueIndex],...patch}}));
+  };
   const lineCount = plainLines.length;
 
   useEffect(() => {
@@ -373,20 +404,20 @@ function App() {
       if(lyric){
         const cueStart=cue?.time??t; const phase=Math.min(1,Math.max(0,(t-cueStart)/0.45));
         ctx.save();
-        if(lyricAnimation==="fade-up"){ctx.globalAlpha=phase;ctx.translate(0,(1-phase)*h*0.035);}
-        else if(lyricAnimation==="beat-pop"){const scale=0.82+0.18*Math.min(1,phase*1.5);ctx.translate(w/2,h*.82);ctx.scale(scale,scale);ctx.translate(-w/2,-h*.82);}
-        else if(lyricAnimation==="slide-left"){ctx.globalAlpha=phase;ctx.translate((1-phase)*w*.12,0);}
-        else {ctx.globalAlpha=0.88+Math.sin(t*3)*0.12;}
+        if(selectedAnimation==="fade-up"){ctx.globalAlpha=phase;ctx.translate(0,(1-phase)*h*0.035);}
+        else if(selectedAnimation==="beat-pop"||selectedAnimation==="bounce"){const scale=0.82+0.18*Math.min(1,phase*1.5);ctx.translate(w/2,h*.82);ctx.scale(scale,scale);ctx.translate(-w/2,-h*.82);}
+        else if(selectedAnimation==="slide-left"||selectedAnimation==="slide-right"||selectedAnimation==="slide-up"||selectedAnimation==="slide-down"){ctx.globalAlpha=phase;ctx.translate((selectedAnimation==="slide-left"?1:-1)*((selectedAnimation==="slide-up"||selectedAnimation==="slide-down")?0:(1-phase)*w*.12),(selectedAnimation==="slide-up"?1:selectedAnimation==="slide-down"?-1:0)*(1-phase)*h*.08);}
+        else if(selectedAnimation==="soft-glow"){ctx.globalAlpha=0.88+Math.sin(t*3)*0.12;} else if(selectedAnimation==="blur-reveal"){ctx.globalAlpha=phase;} else {ctx.globalAlpha=1;}
         const fontPx=Math.round(fontSize*h/(aspectRatio==="16:9"?720:1280));
-        ctx.font="bold "+fontPx+"px "+fontFamily;ctx.textAlign="center";ctx.textBaseline="middle";
-        ctx.lineWidth=Math.max(3,h/180);ctx.strokeStyle="#000";ctx.fillStyle=textColor;
+        ctx.font="bold "+fontPx+"px "+selectedFontFamily;ctx.textAlign=selectedLayout==="left"?"left":selectedLayout==="right"?"right":"center";ctx.textBaseline="middle";
+        const opacity=selectedOpacity/100;ctx.globalAlpha*=opacity;const shadow=selectedShadow/100;ctx.shadowColor=selectedTextEffect==="neon"?"#69dfff":selectedTextEffect==="gold"?"#b97922":"rgba(0,0,0,"+shadow+")";ctx.shadowBlur=selectedTextEffect==="neon"?fontPx*.45:selectedTextEffect==="soft-glow"?fontPx*.3:fontPx*.12*shadow;ctx.shadowOffsetX=selectedTextEffect==="shadow-3d"?fontPx*.09:2;ctx.shadowOffsetY=selectedTextEffect==="shadow-3d"?fontPx*.09:3;ctx.lineWidth=selectedOutline;ctx.strokeStyle=selectedTextEffect==="outline"?"#fff":"rgba(0,0,0,.9)";ctx.fillStyle=selectedTextEffect==="gold"?"#ffd36f":textColor;
         const maxWidth=w*.86;const words=lyric.split(/\s+/);
-        if(lyricAnimation==="kinetic-words"){
+        if(selectedAnimation==="kinetic-words"||selectedAnimation==="letter"||selectedAnimation==="typewriter"||selectedAnimation==="wave"){
           const gap=fontPx*.16;const sizes=words.map((word,i)=>{ctx.font=(i%4===1?"italic ":"bold ")+Math.round(fontPx*(i%4===1?1.12:1))+"px "+(i%4===1?"Georgia":fontFamily);return ctx.measureText(word).width;});
           const totalWidth=sizes.reduce((a,b)=>a+b,0)+gap*(words.length-1);let x=(w-totalWidth)/2;
-          words.forEach((word,i)=>{const delay=i*.075;const p=Math.max(0,Math.min(1,(t-(cue?.time??t)-delay)/.22));if(p<=0)return;ctx.save();ctx.globalAlpha=p;const cx=x+sizes[i]/2;const cy=h*.57+Math.sin(i*1.7)*fontPx*.32+(1-p)*fontPx*.45;ctx.translate(cx,cy);ctx.rotate((1-p)*(i%2===0?-.16:.16));ctx.scale(.72+.28*p,.72+.28*p);ctx.font=(i%4===1?"italic ":"bold ")+Math.round(fontPx*(i%4===1?1.12:1))+"px "+(i%4===1?"Georgia":fontFamily);ctx.textAlign="center";ctx.textBaseline="middle";ctx.lineWidth=Math.max(2,h/260);ctx.strokeText(word,0,0);ctx.fillStyle=i%4===1?"#ffd36f":textColor;ctx.fillText(word,0,0);ctx.restore();x+=sizes[i]+gap;});
+          words.forEach((word,i)=>{const delay=i*(selectedAnimation==="letter"?.035:selectedAnimation==="typewriter"?.055:selectedAnimation==="wave"?.06:selectedAnimationDelay/1000);const p=Math.max(0,Math.min(1,(t-(cue?.time??t)-delay)/(0.22*100/selectedAnimationSpeed)));if(p<=0)return;ctx.save();ctx.globalAlpha=p;const cx=x+sizes[i]/2;const cy=h*.57+(selectedAnimation==="wave"?Math.sin(t*4+i*.7)*fontPx*.32:Math.sin(i*1.7)*fontPx*.12)+(1-p)*fontPx*.45;ctx.translate(cx,cy);ctx.rotate((1-p)*(i%2===0?-.16:.16));ctx.scale(.72+.28*p,.72+.28*p);ctx.font=(i%4===1?"italic ":"bold ")+Math.round(fontPx*(i%4===1?1.12:1))+"px "+(i%4===1?"Georgia":fontFamily);ctx.textAlign="center";ctx.textBaseline="middle";ctx.lineWidth=Math.max(2,h/260);ctx.strokeText(word,0,0);ctx.fillStyle=selectedTextEffect==="gold"?"#ffd36f":selectedTextEffect==="gradient"?"#ffe4a3":(selectedAnimation==="kinetic-words"&&i%4===1)?"#ffd36f":textColor;ctx.fillText(word,0,0);ctx.restore();x+=sizes[i]+gap;});
         }else{
-          const lines:string[]=[];let line="";words.forEach(word=>{const test=line?line+" "+word:word;if(ctx.measureText(test).width>maxWidth&&line){lines.push(line);line=word;}else line=test;});if(line)lines.push(line);const lineHeight=fontPx*1.2;lines.forEach((part,i)=>{const y=h*.82+(i-(lines.length-1)/2)*lineHeight;ctx.strokeText(part,w/2,y,maxWidth);ctx.fillText(part,w/2,y,maxWidth);});
+          const lines:string[]=[];let line="";words.forEach(word=>{const test=line?line+" "+word:word;if(ctx.measureText(test).width>maxWidth&&line){lines.push(line);line=word;}else line=test;});if(line)lines.push(line);const lineHeight=fontPx*selectedLineSpacing/100;lines.forEach((part,i)=>{const y=h*.82+(i-(lines.length-1)/2)*lineHeight;ctx.strokeText(part,w/2,y,maxWidth);ctx.fillText(part,w/2,y,maxWidth);});
         }
         ctx.restore();
       }
@@ -535,11 +566,25 @@ function App() {
 
         <aside className={"right-panel " + (mobileWorkspace === "inspector" ? "" : "mobile-hidden")}>
           <div className="panel-heading"><div><span className="eyebrow">STYLE & OUTPUT</span><h2>Inspector</h2></div><Settings2 size={16}/></div>
-          <section className="inspector-section"><div className="section-title"><span>LYRIC STYLE</span><Type size={14}/></div><div className="control-row"><label className="control-label">Preview lyric layer</label><button className="text-button" onClick={()=>setLyricSelected(v=>!v)}>{lyricSelected?"Selected":"Select"}</button></div><div className="control-row"><label className="control-label">Lyric height / size</label><b>{fontSize}px</b></div><input type="range" min="16" max="140" value={fontSize} onChange={e=>setFontSize(Number(e.target.value))}/><div className="control-row"><label className="control-label">Vertical position</label><b>{Math.round(lyricPosition.y)}%</b></div><input type="range" min="5" max="95" value={lyricPosition.y} onChange={e=>setLyricPosition(v=>({...v,y:Number(e.target.value)}))}/>
-            <label className="control-label">Lyrics animation</label><select value={lyricAnimation} onChange={e=>setLyricAnimation(e.target.value as LyricAnimation)}><option value="fade-up">Soft fade up</option><option value="beat-pop">Beat pop</option><option value="soft-glow">Soft glow</option><option value="slide-left">Slide from left</option><option value="kinetic-words">Kinetic words</option></select>
-            <label className="control-label">Image special effect</label><select value={imageEffect} onChange={e=>setImageEffect(e.target.value as ImageEffect)}><option value="warm-film">Warm film</option><option value="dreamy">Dreamy glow</option><option value="vignette">Cinematic vignette</option><option value="none">No effect</option></select>\n            <label className="control-label">Font family</label><select value={fontFamily} onChange={(e) => setFontFamily(e.target.value)}><option>Georgia</option><option>Arial</option><option>Impact</option><option>Trebuchet MS</option><option>Courier New</option>{fontAssets.map((asset) => <option key={asset.id} value={uploadedFontFamily(asset)}>{asset.file.name}</option>)}</select>
-            <div className="control-row"><label className="control-label">Font size</label><b>{fontSize}px</b></div><input type="range" min="16" max="100" value={fontSize} onChange={(e) => setFontSize(Number(e.target.value))}/>
-            <div className="control-row"><label className="control-label">Text color</label><input className="color-input" type="color" value={textColor} onChange={(e) => setTextColor(e.target.value)}/></div>
+          <section className="inspector-section"><div className="section-title"><span>LYRIC STYLE & ANIMATION</span><Type size={14}/></div>
+            <div className="control-row"><label className="control-label">Current lyric line</label><b>{activeCueIndex>=0?activeCueIndex+1:"—"} / {effectiveCues.length}</b></div>
+            <div className="control-row"><label className="control-label">Style scope</label><span className="muted-copy">Current line only</span></div>
+            <div className="control-row"><label className="control-label">Preview lyric layer</label><button className="text-button" onClick={()=>setLyricSelected(v=>!v)}>{lyricSelected?"Selected":"Select"}</button></div>
+            <label className="control-label">Font family · 20 built-in options</label><select value={selectedFontFamily} onChange={e=>{setFontFamily(e.target.value);updateActiveLineStyle({fontFamily:e.target.value});}}>{["Georgia","Arial","Impact","Trebuchet MS","Courier New","Palatino Linotype","Times New Roman","Verdana","Tahoma","Arial Black","Arial Narrow","Garamond","Book Antiqua","Comic Sans MS","Lucida Sans","Lucida Console","Century Gothic","Franklin Gothic Medium","Segoe UI","Brush Script MT"].map(name=><option key={name}>{name}</option>)}{fontAssets.map(asset=><option key={asset.id} value={uploadedFontFamily(asset)}>{asset.file.name}</option>)}</select>
+            <div className="control-row"><label className="control-label">Font size</label><b>{selectedFontSize}px</b></div><input type="range" min="16" max="140" value={selectedFontSize} onChange={e=>{const v=Number(e.target.value);setFontSize(v);updateActiveLineStyle({fontSize:v});}}/>
+            <label className="control-label">Lyrics animation · 13 options</label><select value={selectedAnimation} onChange={e=>{const v=e.target.value as LyricAnimation;setLyricAnimation(v);updateActiveLineStyle({animation:v});}}>{[["fade-up","Fade in / out"],["slide-left","Slide left"],["slide-right","Slide right"],["slide-up","Slide up"],["slide-down","Slide down"],["beat-pop","Beat pop"],["bounce","Bounce"],["typewriter","Typewriter"],["letter","Letter by letter"],["wave","Wave motion"],["blur-reveal","Blur reveal"],["soft-glow","Soft glow"],["kinetic-words","Word by word"]].map(([v,l])=><option key={v} value={v}>{l}</option>)}</select>
+            <label className="control-label">Text special effect · 10 options</label><select value={selectedTextEffect} onChange={e=>{const v=e.target.value as TextEffect;setTextEffect(v);updateActiveLineStyle({effect:v});}}>{[["none","None"],["neon","Neon glow"],["soft-glow","Soft glow"],["shadow-3d","3D shadow"],["double-shadow","Double shadow"],["outline","Text outline"],["gradient","Gradient text"],["gold","Gold metallic"],["reflection","Reflection"],["blur-trail","Blur trail"],["karaoke","Karaoke highlight"]].map(([v,l])=><option key={v} value={v}>{l}</option>)}</select>
+            <label className="control-label">Lyrics layout · 11 options</label><select value={selectedLayout} onChange={e=>{const v=e.target.value as LyricLayout;setLyricLayout(v);updateActiveLineStyle({layout:v});}}>{[["single","Single line"],["two-line","Two line"],["stack","Word stack"],["center","Center align"],["left","Left align"],["right","Right align"],["highlight-bar","Highlight bar"],["rounded-box","Rounded background"],["underline","Underline"],["bracket","Bracket frame"],["circle","Circle highlight"]].map(([v,l])=><option key={v} value={v}>{l}</option>)}</select>
+            <div className="control-row"><label className="control-label">Text colour</label><input className="color-input" type="color" value={selectedTextColor} onChange={e=>{setTextColor(e.target.value);updateActiveLineStyle({color:e.target.value});}}/></div>
+            <div className="control-row"><label className="control-label">Text opacity</label><b>{selectedOpacity}%</b></div><input type="range" min="10" max="100" value={selectedOpacity} onChange={e=>{const v=Number(e.target.value);setTextOpacity(v);updateActiveLineStyle({opacity:v});}}/>
+            <div className="control-row"><label className="control-label">Outline thickness</label><b>{selectedOutline}px</b></div><input type="range" min="0" max="12" value={selectedOutline} onChange={e=>{const v=Number(e.target.value);setOutlineThickness(v);updateActiveLineStyle({outline:v});}}/>
+            <div className="control-row"><label className="control-label">Shadow intensity</label><b>{selectedShadow}%</b></div><input type="range" min="0" max="100" value={selectedShadow} onChange={e=>{const v=Number(e.target.value);setShadowIntensity(v);updateActiveLineStyle({shadow:v});}}/>
+            <div className="control-row"><label className="control-label">Letter spacing</label><b>{selectedLetterSpacing}px</b></div><input type="range" min="-2" max="12" value={selectedLetterSpacing} onChange={e=>{const v=Number(e.target.value);setLetterSpacing(v);updateActiveLineStyle({letterSpacing:v});}}/>
+            <div className="control-row"><label className="control-label">Line spacing</label><b>{selectedLineSpacing}%</b></div><input type="range" min="90" max="220" value={selectedLineSpacing} onChange={e=>{const v=Number(e.target.value);setLineSpacing(v);updateActiveLineStyle({lineSpacing:v});}}/>
+            <div className="control-row"><label className="control-label">Animation speed</label><b>{selectedAnimationSpeed}%</b></div><input type="range" min="25" max="250" value={selectedAnimationSpeed} onChange={e=>{const v=Number(e.target.value);setAnimationSpeed(v);updateActiveLineStyle({animationSpeed:v});}}/>
+            <div className="control-row"><label className="control-label">Word / letter delay</label><b>{selectedAnimationDelay}ms</b></div><input type="range" min="0" max="300" step="10" value={selectedAnimationDelay} onChange={e=>{const v=Number(e.target.value);setAnimationDelay(v);updateActiveLineStyle({animationDelay:v});}}/>
+            <div className="control-row"><label className="control-label">Lyric position Y</label><b>{Math.round(lyricPosition.y)}%</b></div><input type="range" min="5" max="95" value={lyricPosition.y} onChange={e=>setLyricPosition(v=>({...v,y:Number(e.target.value)}))}/>
+            <button className="text-button" onClick={()=>{if(activeCueIndex>=0)setLineStyles(p=>({...p,[activeCueIndex]:{}}));setNotice("Current lyric line style reset.");}}>Reset current line style</button>
           </section>
           {mode === "advanced" && <section className="inspector-section"><div className="section-title"><span>ADVANCED EXPORT PROFILE</span><Download size={14}/></div>
             <label className="control-label">Aspect ratio</label><select value={aspectRatio} onChange={e=>setAspectRatio(e.target.value as "16:9"|"9:16")}><option value="16:9">16:9 Landscape</option><option value="9:16">9:16 Portrait</option></select><label className="control-label">Resolution</label><select value={quality} onChange={(e) => setQuality(e.target.value)}><option>720p</option><option>1080p</option><option>1440p</option><option>4K</option></select>
