@@ -616,6 +616,52 @@ function App() {
     setActiveTab("templates");
     setNotice("Aurora Pulse template applied. Press Play: uploaded images and lyrics preview together; no soundtrack is required for image-only preview.");
   };
+  const applyBalanceFutureTemplate = () => {
+    // A separate future-forward preset built on the tested media/lyrics timeline.
+    applyPulseTemplate();
+    const palette = ["#e7ffff", "#7df9e8", "#ffd88a", "#c8d8ff", "#ffffff", "#a8fff1"];
+    setLineStyles(previous => Object.fromEntries(Object.entries(previous).map(([key, style], index) => [key, {
+      ...style,
+      fontFamily: "Noto Sans Tamil",
+      fontSize: [34, 32, 36, 33, 35, 32][index % 6],
+      color: palette[index % palette.length],
+      animation: ["fade-cinematic", "zoom-medium", "slide-slow", "wave-medium", "type-medium", "glow-soft"][index % 6],
+      effect: ["glow-soft", "gradient-medium", "neon-soft", "glass-soft", "shadow-medium", "karaoke-medium"][index % 6],
+      layout: ["center-cinema", "box-balanced", "center-wide", "bar-balanced", "bottom-balanced", "center-balanced"][index % 6],
+      shadow: 82,
+      outline: 2,
+      keyframeStartScale: 96,
+      keyframeEndScale: 103
+    }])));
+    setWordStyles(previous => Object.fromEntries(Object.entries(previous).map(([key, style], index) => [key, {
+      ...style,
+      color: index % 3 === 1 ? "#7df9e8" : index % 3 === 2 ? "#ffd88a" : "#ffffff",
+      fontWeight: index % 2 === 0 ? 800 : 600
+    }])));
+    setStylePresets([
+      {id:"balance-future-cinema",name:"Balance · Future Cinema",style:{fontFamily:"Noto Sans Tamil",fontSize:34,color:"#e7ffff",animation:"fade-cinematic",effect:"glow-soft",layout:"center-cinema",opacity:100,outline:2,shadow:82,lineSpacing:118}},
+      {id:"balance-future-neon",name:"Balance · Future Neon",style:{fontFamily:"Noto Sans Tamil",fontSize:32,color:"#7df9e8",animation:"wave-medium",effect:"neon-soft",layout:"box-balanced",opacity:100,outline:2,shadow:85,lineSpacing:116}},
+      {id:"balance-future-gold",name:"Balance · Future Gold",style:{fontFamily:"Noto Sans Tamil",fontSize:34,color:"#ffd88a",animation:"zoom-medium",effect:"gradient-medium",layout:"center-wide",opacity:100,outline:2,shadow:78,lineSpacing:116}}
+    ]);
+    setLyricLayers([
+      {id:"balance-future-title",name:"Opening title",text:"BALANCE FUTURE",x:50,y:13,fontSize:19,color:"#7df9e8",visible:true},
+      {id:"balance-future-subtitle",name:"Subtitle",text:"A NEW LIGHT • A NEW STORY",x:50,y:21,fontSize:12,color:"#ffffff",visible:false},
+      {id:"balance-future-credit",name:"Closing credit",text:"FUTURE IN HARMONY",x:50,y:90,fontSize:12,color:"#ffd88a",visible:true}
+    ]);
+    setFontFamily("Noto Sans Tamil");
+    setFontSize(34);
+    setTextColor("#e7ffff");
+    setLyricPosition({x:50,y:66});
+    setLyricAnimation("fade-cinematic");
+    setTextEffect("glow-soft");
+    setLyricLayout("center-cinema");
+    setShadowIntensity(82);
+    setLineSpacing(118);
+    setImageEffect("vignette");
+    setSelectedBackground("space-1");
+    setActiveTemplate("balance-future");
+    setNotice("Balance Future applied. Existing uploads and lyrics are preserved; press Play to preview.");
+  };
   const removeAppliedTemplate = () => {
     setActiveTemplate(null); setLyricLayers([]); setWordStyles({}); setWordCueTimes({}); setStylePresets([]); setImageEffect("none"); setLyricAnimation("fade-up");
     setFontFamily("Georgia"); setFontSize(42); setTextColor("#ffffff");
@@ -869,6 +915,25 @@ function App() {
                   <li>Word colour, estimated word timing and motion presets</li>
                 </ul>
                 <button className="wide-button" onClick={applyPulseTemplate}>{activeTemplate === "pulse-story" ? "Re-apply Aurora Pulse" : "Apply New Aurora Pulse"}</button>
+              </div>
+            </article>
+            <article className={"template-card kinetic-template-card aurora-template-card " + (activeTemplate === "balance-future" ? "template-active" : "")}>
+              <div className="template-preview template-preview-aurora" style={{background:"radial-gradient(circle at 78% 18%, #7df9e866, transparent 34%), linear-gradient(135deg,#071b2b,#123f58 52%,#5b4770)"}}>
+                <span className="template-kicker">NEW · BALANCE FUTURE</span>
+                <b>FUTURE<br/>IN<br/>HARMONY</b>
+                <span className="template-preview-line">Tamil lyrics · cinematic motion · balanced neon</span>
+                <span className="kinetic-preview-side">PLAY / PAUSE / SYNC</span>
+              </div>
+              <div className="template-card-copy">
+                <div className="template-card-title"><b>Balance Future</b><span className="template-tag">16:9 · New Style</span></div>
+                <p>A separate futuristic look with cool teal light, soft gold highlights and cinematic lyric motion. Aurora Pulse remains available.</p>
+                <ul>
+                  <li>Uses your existing uploaded images, audio and lyrics</li>
+                  <li>Supports plain lyrics and existing LRC/SRT timing</li>
+                  <li>Includes three editable cinema, neon and gold presets</li>
+                  <li>Does not remove or overwrite your other templates</li>
+                </ul>
+                <button className="wide-button" onClick={applyBalanceFutureTemplate}>{activeTemplate === "balance-future" ? "Re-apply Balance Future" : "Apply Balance Future"}</button>
               </div>
             </article>
             {activeTemplate && <button className="remove-template-button" onClick={removeAppliedTemplate}><X size={13}/> Remove applied template</button>}
