@@ -379,3 +379,12 @@ body{overflow-x:hidden}
 .background-style-tile:hover{filter:brightness(1.18);}
 
 .background-style-overlay{position:absolute;inset:0;z-index:1;pointer-events:none;opacity:.20;mix-blend-mode:screen;}
+
+/* Ultimate Feature Test: preserve image, overlay and lyric stacking order */
+.preview-frame{isolation:isolate;}
+.preview-frame .preview-media{position:relative;z-index:0;}
+.background-style-overlay{z-index:1;opacity:.16;mix-blend-mode:screen;}
+.lyric-overlay{z-index:2;}
+.future-frame-lyric{left:8%!important;right:8%!important;width:84%!important;height:38%!important;max-width:84%!important;max-height:38%!important;top:67%!important;bottom:auto!important;overflow:hidden!important;overflow-wrap:anywhere!important;word-break:normal!important;white-space:pre-wrap!important;display:flex;align-items:center;justify-content:center;align-content:center;flex-wrap:wrap;box-sizing:border-box;contain:layout paint;}
+.future-frame-lyric .kinetic-lyric-line{max-width:100%;overflow-wrap:anywhere;word-break:normal;}
+.background-style-tile{min-height:88px;}
