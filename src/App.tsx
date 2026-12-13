@@ -83,6 +83,8 @@ function App() {
   const imageAssets = assets.filter((a) => a.kind === "image" || a.kind === "video");
   const audioAssets = assets.filter((a) => a.kind === "audio");
   const fontAssets = assets.filter((a) => a.kind === "font");
+  const fontKey = fontAssets.map((asset) => asset.id).join("|");
+  const uploadedFontFamily = (asset: Asset) => "Uploaded_" + asset.id.replace(/-/g, "");
   const selectedAudio = audioAssets.find((a) => a.id === selectedAudioId) ?? audioAssets[0];
   const activePreview = assets.find((a) => a.id === selectedAsset && (a.kind === "image" || a.kind === "video")) ?? imageAssets[0];
   const activeVideoId = activePreview?.kind === "video" ? activePreview.id : null;
@@ -108,20 +110,28 @@ function App() {
   }, [selectedAudio?.id, activeVideoId]);
 
   useEffect(() => {
-    if (!fontAssets.length) return;
-    fontAssets.forEach((asset) => {
-      const family = "Uploaded_" + asset.id.replace(/-/g, "");
-      const face = new FontFace(family, "url(" + asset.url + ")");
-      face.load().then((loaded) => document.fonts.add(loaded)).catch(() => undefined);
+    let cancelled = false;
+    const faces = fontAssets.map((asset) => new FontFace(uploadedFontFamily(asset), "url(" + asset.url + ")"));
+    Promise.all(faces.map((face) => face.load().catch(() => null))).then((loaded) => {
+      if (!cancelled) loaded.forEach((face) => { if (face) document.fonts.add(face); });
     });
-  }, [fontAssets.length]);
+    return () => {
+      cancelled = true;
+      faces.forEach((face) => document.fonts.delete(face));
+    };
+  }, [fontKey]);
+  useEffect(() => {
+    if (fontFamily.startsWith("Uploaded_") && !fontAssets.some((asset) => uploadedFontFamily(asset) === fontFamily)) {
+      setFontFamily("Georgia");
+    }
+  }, [fontKey, fontFamily]);
 
   const addFiles = (files: FileList | null, kind: Asset["kind"]) => {
     if (!files?.length) return;
     const accepted = Array.from(files).filter((file) => {
       if (kind === "image") return file.type.startsWith("image/");
-      if (kind === "video") return file.type.startsWith("video/");
-      if (kind === "audio") return file.type.startsWith("audio/");
+      if (kind === "video") return file.type.startsWith("video/") || /\\.(mp4|m4v|mov|webm)$/i.test(file.name);
+      if (kind === "audio") return file.type.startsWith("audio/") || /\\.(mp3|wav|m4a|aac|ogg|flac)$/i.test(file.name);
       if (kind === "font") return /\.(ttf|otf|woff2?)$/i.test(file.name);
       return /\.(srt|lrc|txt)$/i.test(file.name);
     });
@@ -294,7 +304,7 @@ function App() {
           {activeTab === "fonts" && <section className="panel-content">
             <div className="section-title"><span>FONT LIBRARY</span><span className="count">{fontAssets.length} custom</span></div>
             <label className="upload-tile font-upload"><Type size={18}/><b>Import font files</b><small>TTF / OTF / WOFF / WOFF2<input type="file" accept=".ttf,.otf,.woff,.woff2" multiple onChange={(e) => addFiles(e.target.files, "font")}/></small></label>
-            <label className="control-label">Preview font</label><select value={fontFamily} onChange={(e) => setFontFamily(e.target.value)}><option>Georgia</option><option>Arial</option><option>Impact</option><option>Trebuchet MS</option><option>Courier New</option></select>
+            <label className="control-label">Preview font</label><select value={fontFamily} onChange={(e) => setFontFamily(e.target.value)}><option>Georgia</option><option>Arial</option><option>Impact</option><option>Trebuchet MS</option><option>Courier New</option>{fontAssets.map((asset) => <option key={asset.id} value={uploadedFontFamily(asset)}>{asset.file.name}</option>)}</select>
             <div className="asset-list">{fontAssets.map((asset) => <div className="asset-row" key={asset.id}><span className="asset-icon"><Type size={14}/></span><span className="asset-name">{asset.file.name}</span><button className="remove-button" onClick={() => removeAsset(asset.id)}><X size={14}/></button></div>)}</div>
           </section>}
           {activeTab === "templates" && <section className="panel-content"><div className="section-title"><span>PROJECT TEMPLATES</span></div><div className="empty-card"><Clapperboard size={22}/><b>Template engine is not ready yet</b><small>Template upload will be enabled after the project format and timing schema are implemented.</small></div></section>}
@@ -304,7 +314,7 @@ function App() {
         <aside className="right-panel">
           <div className="panel-heading"><div><span className="eyebrow">STYLE & OUTPUT</span><h2>Inspector</h2></div><Settings2 size={16}/></div>
           <section className="inspector-section"><div className="section-title"><span>LYRIC STYLE</span><Type size={14}/></div>
-            <label className="control-label">Font family</label><select value={fontFamily} onChange={(e) => setFontFamily(e.target.value)}><option>Georgia</option><option>Arial</option><option>Impact</option><option>Trebuchet MS</option><option>Courier New</option></select>
+            <label className="control-label">Font family</label><select value={fontFamily} onChange={(e) => setFontFamily(e.target.value)}><option>Georgia</option><option>Arial</option><option>Impact</option><option>Trebuchet MS</option><option>Courier New</option>{fontAssets.map((asset) => <option key={asset.id} value={uploadedFontFamily(asset)}>{asset.file.name}</option>)}</select>
             <div className="control-row"><label className="control-label">Font size</label><b>{fontSize}px</b></div><input type="range" min="16" max="100" value={fontSize} onChange={(e) => setFontSize(Number(e.target.value))}/>
             <div className="control-row"><label className="control-label">Text color</label><input className="color-input" type="color" value={textColor} onChange={(e) => setTextColor(e.target.value)}/></div>
           </section>
