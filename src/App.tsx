@@ -661,6 +661,69 @@ function App() {
     setActiveTemplate("balance-future");
     setNotice("Balance Future applied. Existing uploads and lyrics are preserved; press Play to preview.");
   };
+  const applyCoreMotionTemplate = () => {
+    // Reuse the established media/lyrics timing setup, then apply a distinct recipe using only the 10 original core families.
+    applyPulseTemplate();
+    const palette = ["#fff7e6","#ffbd59","#8de3d1","#f2d6ff","#ffffff","#ff8b6a","#b9d6ff","#e6f2a2","#ffd1a8","#d8e2ff"];
+    const animations = ["fade-medium","slide-medium","zoom-medium","bounce-medium","rotate-medium","flip-medium","blur-medium","type-medium","wave-medium","glitch-medium"];
+    const effects = ["glow-medium","shadow-medium","outline-medium","gradient-medium","metal-medium","blur-medium","neon-medium","karaoke-medium","glass-medium","stroke-medium"];
+    const layouts = ["center-balanced","left-balanced","right-balanced","top-cinema","bottom-caption","stack-balanced","bar-balanced","box-balanced","frame-balanced","circle-balanced"];
+    setLineStyles(previous => Object.fromEntries(Object.entries(previous).map(([key, style], index) => [key, {
+      ...style,
+      fontFamily: "Noto Sans Tamil",
+      fontSize: [34,32,33,31,30,34,32,33,31,32][index % 10],
+      color: palette[index % 10],
+      animation: animations[index % 10],
+      effect: effects[index % 10],
+      layout: layouts[index % 10],
+      opacity: 100,
+      outline: 2,
+      shadow: 76,
+      letterSpacing: index % 3 === 0 ? 1 : 0,
+      lineSpacing: 118,
+      animationSpeed: 100,
+      animationDelay: 45,
+      keyframeStartScale: 94,
+      keyframeEndScale: 102,
+      keyframeStartOpacity: 0,
+      keyframeEndOpacity: 100
+    }])));
+    setWordStyles(previous => Object.fromEntries(Object.entries(previous).map(([key, style], index) => [key, {
+      ...style,
+      color: palette[index % palette.length],
+      fontWeight: index % 2 === 0 ? 800 : 650
+    }])));
+    setStylePresets([
+      {id:"core-motion-editorial",name:"Core Motion · Editorial",style:{fontFamily:"Noto Sans Tamil",fontSize:34,color:"#fff7e6",animation:"fade-medium",effect:"shadow-medium",layout:"center-balanced",opacity:100,outline:2,shadow:76,lineSpacing:118}},
+      {id:"core-motion-neon",name:"Core Motion · Neon",style:{fontFamily:"Noto Sans Tamil",fontSize:32,color:"#8de3d1",animation:"glitch-medium",effect:"neon-medium",layout:"box-balanced",opacity:100,outline:2,shadow:82,lineSpacing:116}},
+      {id:"core-motion-kinetic",name:"Core Motion · Kinetic",style:{fontFamily:"Noto Sans Tamil",fontSize:33,color:"#ffbd59",animation:"bounce-medium",effect:"gradient-medium",layout:"bar-balanced",opacity:100,outline:2,shadow:74,lineSpacing:116}}
+    ]);
+    setLyricLayers([
+      {id:"core-motion-title",name:"Opening title",text:"CORE MOTION",x:50,y:12,fontSize:20,color:"#ffbd59",visible:true},
+      {id:"core-motion-subtitle",name:"Subtitle",text:"TEN ORIGINAL STYLE FAMILIES",x:50,y:20,fontSize:11,color:"#fff7e6",visible:false},
+      {id:"core-motion-credit",name:"Closing credit",text:"EVERY LINE HAS ITS OWN MOTION",x:50,y:91,fontSize:11,color:"#8de3d1",visible:true}
+    ]);
+    setAspectRatio("16:9");
+    setFontFamily("Noto Sans Tamil");
+    setFontSize(34);
+    setTextColor("#fff7e6");
+    setLyricPosition({x:50,y:66});
+    setLyricAnimation("fade-medium");
+    setTextEffect("glow-medium");
+    setLyricLayout("center-balanced");
+    setTextOpacity(100);
+    setOutlineThickness(2);
+    setShadowIntensity(76);
+    setLetterSpacing(0);
+    setLineSpacing(118);
+    setAnimationSpeed(100);
+    setAnimationDelay(45);
+    setImageEffect("warm-film");
+    setSelectedBackground("urban-0");
+    setActiveTemplate("core-motion");
+    setActiveTab("templates");
+    setNotice("Core Motion applied. It uses the original 10 animation, effect and layout families across your lyric lines. Your uploads and lyrics are preserved.");
+  };
   const removeAppliedTemplate = () => {
     setActiveTemplate(null); setLyricLayers([]); setWordStyles({}); setWordCueTimes({}); setStylePresets([]); setImageEffect("none"); setLyricAnimation("fade-up");
     setFontFamily("Georgia"); setFontSize(42); setTextColor("#ffffff");
@@ -933,6 +996,25 @@ function App() {
                   <li>Does not remove or overwrite your other templates</li>
                 </ul>
                 <button className="wide-button" onClick={applyBalanceFutureTemplate}>{activeTemplate === "balance-future" ? "Re-apply Balance Future" : "Apply Balance Future"}</button>
+              </div>
+            </article>
+            <article className={"template-card kinetic-template-card aurora-template-card " + (activeTemplate === "core-motion" ? "template-active" : "")}>
+              <div className="template-preview template-preview-aurora" style={{background:"radial-gradient(circle at 20% 18%, #ffbd5966, transparent 34%), radial-gradient(circle at 82% 78%, #8de3d166, transparent 38%), linear-gradient(135deg,#111827,#263746 54%,#60483a)"}}>
+                <span className="template-kicker">NEW · CORE MOTION</span>
+                <b>ONE LINE<br/>TEN WAYS<br/>TO MOVE</b>
+                <span className="template-preview-line">Original core animations · effects · layouts</span>
+                <span className="kinetic-preview-side">PLAY / EDIT / EXPORT</span>
+              </div>
+              <div className="template-card-copy">
+                <div className="template-card-title"><b>Core Motion</b><span className="template-tag">16:9 · Original Core</span></div>
+                <p>A distinct editorial-motion template built from the original core feature families, not the removed duplicate variants.</p>
+                <ul>
+                  <li>Cycles through all 10 core animation families across lyric lines</li>
+                  <li>Uses all 10 core text-effect families and 10 layout families</li>
+                  <li>Includes editable editorial, neon and kinetic presets</li>
+                  <li>Preserves your uploaded media, audio and existing lyrics</li>
+                </ul>
+                <button className="wide-button" onClick={applyCoreMotionTemplate}>{activeTemplate === "core-motion" ? "Re-apply Core Motion" : "Apply Core Motion"}</button>
               </div>
             </article>
             {activeTemplate && <button className="remove-template-button" onClick={removeAppliedTemplate}><X size={13}/> Remove applied template</button>}
