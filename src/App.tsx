@@ -350,10 +350,10 @@ function App() {
       } else {
         const stills=assets.filter(asset=>asset.kind==="image");
         const totalClipTime=stills.reduce((sum,still)=>sum+(imageDurations[still.id]??8),0);
-        const sequenceTime=totalClipTime>0?t%totalClipTime:0; let elapsed=0; let currentStill=stills[0];
-        for(const still of stills){const clipLength=imageDurations[still.id]??8;if(sequenceTime>=elapsed&&sequenceTime<elapsed+clipLength){currentStill=still;break;}elapsed+=clipLength;}
+        const sequenceTime=totalClipTime>0?t%totalClipTime:0; let elapsed=0; let currentStill=stills[0]; let currentClipLength=8;
+        for(const still of stills){const clipLength=imageDurations[still.id]??8;if(sequenceTime>=elapsed&&sequenceTime<elapsed+clipLength){currentStill=still;currentClipLength=clipLength;break;}elapsed+=clipLength;}
         const img=currentStill?imageCacheRef.current[currentStill.id]:null;
-        if(img?.complete&&img.naturalWidth){const z=Math.max(w/img.naturalWidth,h/img.naturalHeight),dw=img.naturalWidth*z,dh=img.naturalHeight*z;ctx.drawImage(img,(w-dw)/2,(h-dh)/2,dw,dh);}
+        if(img?.complete&&img.naturalWidth){const progress=Math.max(0,Math.min(1,(sequenceTime-elapsed)/currentClipLength));const z=Math.max(w/img.naturalWidth,h/img.naturalHeight)*(1+progress*0.07);const dw=img.naturalWidth*z,dh=img.naturalHeight*z;ctx.drawImage(img,(w-dw)/2,(h-dh)/2,dw,dh);}
       }
       const cue=[...effectiveCues].reverse().find(x=>t>=x.time&&(x.end===undefined||t<=x.end));
       const lyric=cue?.text??(effectiveCues.length?"":plainLines[0]??"");
@@ -426,7 +426,7 @@ function App() {
   };
   const renderPreview = () => {
     if (activePreview?.kind === "video") return <video ref={videoRef} className="preview-media" src={activePreview.url} playsInline preload="metadata" muted={Boolean(selectedAudio) || muteVideoAudio} onLoadedMetadata={(e) => { if (!selectedAudio) setDuration(e.currentTarget.duration || 0); }} onTimeUpdate={(e) => { if (!selectedAudio) setCurrentTime(e.currentTarget.currentTime); }} onPlay={() => { if (!selectedAudio) setPlaying(true); }} onPause={() => { if (!selectedAudio) setPlaying(false); }} onEnded={() => { if (selectedAudio) audioRef.current?.pause(); setPlaying(false); }} onError={() => { setPlaying(false); setNotice("MP4 decode failed in Chrome. Try MP4 with H.264 video and AAC audio."); }} />;
-    if (activePreview?.kind === "image") return <img className="preview-media" src={activePreview.url} alt={activePreview.file.name} />;
+    if (activePreview?.kind === "image") return <img key={activeTemplate ? activePreview.id : undefined} className={"preview-media " + (activeTemplate ? "template-image" : "")} src={activePreview.url} alt={activePreview.file.name} />;
     return <div className="preview-placeholder"><div className="preview-orb"><AudioLines size={30}/></div><span>YOUR CANVAS</span><small>Upload images or video to preview your scene</small></div>;
   };
 
