@@ -7,6 +7,7 @@ import {
 
 type Asset = { id: string; file: File; url: string; kind: "image" | "video" | "audio" | "subtitle" | "font" };
 type LyricLayer = {id:string;name:string;text:string;x:number;y:number;fontSize:number;color:string;visible:boolean};
+type StylePreset = {id:string;name:string;style:LineStyle};
 type Tab = "media" | "lyrics" | "fonts" | "templates" | "effects";
 type LyricCue = { time: number; text: string; end?: number };
 type LyricAnimation = string;
@@ -136,6 +137,9 @@ function App() {
   const [snapToBeat, setSnapToBeat] = useState(true);
   const [wordCueTimes, setWordCueTimes] = useState<Record<number, number[]>>({});
   const [lyricLayers, setLyricLayers] = useState<LyricLayer[]>([]);
+  const [stylePresets, setStylePresets] = useState<StylePreset[]>([]);
+  const [performanceMode, setPerformanceMode] = useState(false);
+  const [timelineZoom, setTimelineZoom] = useState(1);
   const [notice, setNotice] = useState("Ready. Import a song and timed lyrics to start.");
   const audioRef = useRef<HTMLAudioElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -213,6 +217,8 @@ function App() {
     setLineStyles(next);
     setNotice("Redo: lyric styles restored.");
   };
+  const saveStylePreset = () => { const style={fontFamily:selectedFontFamily,fontSize:selectedFontSize,color:selectedTextColor,animation:selectedAnimation,effect:selectedTextEffect,layout:selectedLayout,opacity:selectedOpacity,outline:selectedOutline,shadow:selectedShadow,letterSpacing:selectedLetterSpacing,lineSpacing:selectedLineSpacing,animationSpeed:selectedAnimationSpeed,animationDelay:selectedAnimationDelay}; setStylePresets(current=>[...current,{id:crypto.randomUUID(),name:"My lyric preset "+(current.length+1),style}]); setNotice("Current lyric styling saved to custom presets."); };
+  const applyStylePreset = (preset:StylePreset) => updateActiveLineStyle(preset.style);
   const addLyricLayer = () => { const layer:LyricLayer={id:crypto.randomUUID(),name:"Extra lyric layer "+(lyricLayers.length+1),text:"",x:50,y:22+lyricLayers.length*12,fontSize:30,color:"#ffe1a7",visible:true}; setLyricLayers(current=>[...current,layer]); setNotice("New editable lyric layer added."); };
   const updateLyricLayer = (id:string,patch:Partial<LyricLayer>) => setLyricLayers(current=>current.map(layer=>layer.id===id?{...layer,...patch}:layer));
   const removeLyricLayer = (id:string) => setLyricLayers(current=>current.filter(layer=>layer.id!==id));
@@ -286,7 +292,7 @@ function App() {
       .then(buffer => {
         if (cancelled) return;
         const channel = buffer.getChannelData(0);
-        const bucket = Math.max(1, Math.floor(channel.length / 220));
+        const bucket = Math.max(1, Math.floor(channel.length / (performanceMode ? 100 : 220)));
         const bars: number[] = [];
         for (let start = 0; start < channel.length; start += bucket) {
           let energy = 0; const end = Math.min(channel.length, start + bucket);
@@ -309,7 +315,7 @@ function App() {
       .catch(() => { if (!cancelled) { setWaveformBars([]); setBeatMarkers([]); setNotice("Audio waveform unavailable for this file format. Manual lyric sync is still available."); } })
       .finally(() => { context.close().catch(() => undefined); });
     return () => { cancelled = true; };
-  }, [selectedAudio?.id]);
+  }, [selectedAudio?.id, performanceMode]);
   useEffect(() => {
     if (fontFamily.startsWith("Uploaded_") && !fontAssets.some((asset) => uploadedFontFamily(asset) === fontFamily)) {
       setFontFamily("Georgia");
@@ -664,12 +670,12 @@ function App() {
             <Volume2 size={14}/><input aria-label="Playback volume" className="volume-slider" type="range" min="0" max="1" step="0.05" value={volume} onChange={(e) => setVolume(Number(e.target.value))}/>
           </div>
           <div className="timeline">
-            <div className="timeline-head"><b><AudioLines size={15}/> Timeline</b><span>{timeLabel(currentTime)}</span><span className="timeline-hint">{cues.length} timed cues</span></div>
-            {["Images / Video","Lyrics","Audio"].map((track, i) => <div className="track-row" key={track}><span className="track-label">{track}</span><div className="track-lane">
+            <div className="timeline-head"><b><AudioLines size={15}/> Timeline</b><span>{timeLabel(currentTime)}</span><span className="timeline-hint">{cues.length} timed cues</span><label className="timeline-zoom">Zoom <input type="range" min="1" max="3" step=".25" value={timelineZoom} onChange={e=>setTimelineZoom(Number(e.target.value))}/></label></div>
+            {["Images / Video","Lyrics","Audio"].map((track, i) => <div className="track-row" key={track}><span className="track-label">{track}</span><div className="track-lane" style={{minWidth:(timelineZoom*100)+"%"}}>
               {i === 0 && imageAssets.length > 0 ? imageAssets.map((a) => <button className="clip image-clip" key={a.id} style={{minWidth:Math.max(90,(imageDurations[a.id]??5)*18)+"px"}} onClick={() => setSelectedAsset(a.id)}>{a.file.name} · {imageDurations[a.id]??5}s</button>) :
                i === 1 && cues.length > 0 ? cues.map((cue, index) => <button className="clip lyric-clip" key={index} title={cue.text} onClick={() => seek(cue.time)}>{timeLabel(cue.time)} · {cue.text}</button>) :
                i === 1 && lineCount ? <span className="lane-placeholder">{lineCount} untimed lines · play song and tap sync</span> :
-               i === 2 && selectedAudio ? <div className="waveform-track" title="Decoded audio waveform with estimated beat peaks"><span className="waveform-name">{selectedAudio.file.name}</span><div className="waveform-bars">{waveformBars.map((height,index)=><i key={index} style={{height:Math.max(3,height*28)+"px"}}/>)}{beatMarkers.map((time,index)=><i className="beat-marker" key={"beat"+index} style={{left:(duration ? time/duration*100 : 0)+"%"}} title={"Beat peak "+timeLabel(time)}/>)}</div></div> :
+               i === 2 && selectedAudio ? <div className="waveform-track" title="Decoded audio waveform with estimated beat peaks" onClick={e=>{const r=e.currentTarget.getBoundingClientRect();seek(Math.max(0,Math.min(duration,(e.clientX-r.left)/r.width*duration)));}}><span className="waveform-name">{selectedAudio.file.name}</span><div className="waveform-bars">{waveformBars.map((height,index)=><i key={index} style={{height:Math.max(3,height*28)+"px"}}/>)}{beatMarkers.map((time,index)=><i className="beat-marker" key={"beat"+index} style={{left:(duration ? time/duration*100 : 0)+"%"}} title={"Beat peak "+timeLabel(time)}/>)}</div></div> :
                <span className="lane-placeholder">Add {track.toLowerCase()}</span>}
             </div></div>)}
           </div>
@@ -755,6 +761,8 @@ function App() {
             <div className="section-title"><span>KEYFRAME ANIMATION</span><span>PER LINE</span></div><div className="control-row"><label className="control-label">Start scale</label><b>{keyframeStartScale}%</b></div><input type="range" min="40" max="160" value={keyframeStartScale} onChange={e=>updateActiveLineStyle({keyframeStartScale:Number(e.target.value)})}/><div className="control-row"><label className="control-label">End scale</label><b>{keyframeEndScale}%</b></div><input type="range" min="40" max="160" value={keyframeEndScale} onChange={e=>updateActiveLineStyle({keyframeEndScale:Number(e.target.value)})}/><div className="control-row"><label className="control-label">Start opacity</label><b>{keyframeStartOpacity}%</b></div><input type="range" min="0" max="100" value={keyframeStartOpacity} onChange={e=>updateActiveLineStyle({keyframeStartOpacity:Number(e.target.value)})}/><div className="control-row"><label className="control-label">End opacity</label><b>{keyframeEndOpacity}%</b></div><input type="range" min="0" max="100" value={keyframeEndOpacity} onChange={e=>updateActiveLineStyle({keyframeEndOpacity:Number(e.target.value)})}/>
             <div className="control-row"><label className="control-label">Word / letter delay</label><b>{selectedAnimationDelay}ms</b></div><input type="range" min="0" max="300" step="10" value={selectedAnimationDelay} onChange={e=>{const v=Number(e.target.value);setAnimationDelay(v);updateActiveLineStyle({animationDelay:v});}}/>
             <div className="control-row"><label className="control-label">Lyric position Y</label><b>{Math.round(lyricPosition.y)}%</b></div><input type="range" min="5" max="95" value={lyricPosition.y} onChange={e=>setLyricPosition(v=>({...v,y:Number(e.target.value)}))}/>
+            <div className="section-title"><span>CUSTOM PRESET GALLERY</span><button className="text-button" onClick={saveStylePreset}>+ Save preset</button></div>{stylePresets.map(preset=><div className="preset-row" key={preset.id}><span>{preset.name}</span><button className="text-button" onClick={()=>applyStylePreset(preset)}>Apply</button><button className="text-button" onClick={()=>setStylePresets(list=>list.filter(item=>item.id!==preset.id))}>×</button></div>)}
+            <div className="control-row"><label className="control-label">Mobile performance mode</label><input type="checkbox" checked={performanceMode} onChange={e=>setPerformanceMode(e.target.checked)}/></div>
             <button className="text-button" onClick={()=>{const targets=styleScope==="all"?effectiveCues.map((_,i)=>i):styleScope==="selected"?selectedLineIndices:[activeCueIndex];if(!targets.length||targets[0]<0){setNotice("Select lyric lines to reset.");return;}setStyleUndo(h=>[...h.slice(-49),lineStyles]);setStyleRedo([]);setLineStyles(p=>{const n={...p};targets.forEach(i=>{delete n[i];});return n;});setNotice("Reset style for "+targets.length+" line(s).");}}>Reset style for scope</button>
           </section>
           {mode === "advanced" && <section className="inspector-section"><div className="section-title"><span>ADVANCED EXPORT PROFILE</span><Download size={14}/></div>
