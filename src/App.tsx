@@ -258,6 +258,7 @@ function App() {
     const total=audio?.duration||video?.duration||duration;
     if(!Number.isFinite(total)||total<=0){stream.getTracks().forEach(t=>t.stop());setNotice("Wait for media duration to load.");return;}
     const draw=()=>{
+      if(audio && video && video.readyState>=1 && Math.abs(video.currentTime-audio.currentTime)>0.25){try{video.currentTime=audio.currentTime;}catch{}}
       ctx.fillStyle="#080a10";ctx.fillRect(0,0,w,h);
       if(video&&video.readyState>=2&&video.videoWidth){const z=Math.max(w/video.videoWidth,h/video.videoHeight),dw=video.videoWidth*z,dh=video.videoHeight*z;ctx.drawImage(video,(w-dw)/2,(h-dh)/2,dw,dh);}
       else if(activePreview?.kind==="image"){const img=document.querySelector(".preview-media") as HTMLImageElement|null;if(img?.complete&&img.naturalWidth){const z=Math.max(w/img.naturalWidth,h/img.naturalHeight),dw=img.naturalWidth*z,dh=img.naturalHeight*z;ctx.drawImage(img,(w-dw)/2,(h-dh)/2,dw,dh);}}
