@@ -194,3 +194,5 @@ body{overflow-x:hidden}
  .left-panel{grid-area:editor}
  .right-panel{grid-area:inspector}
 }
+
+@media(min-width:701px){.preview-media{object-fit:cover}}
