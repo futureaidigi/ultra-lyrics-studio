@@ -9,7 +9,7 @@ type Asset = { id: string; file: File; url: string; kind: "image" | "video" | "a
 type Tab = "media" | "lyrics" | "fonts" | "templates" | "effects";
 type LyricCue = { time: number; text: string; end?: number };
 
-const demoLyrics = "Paste or type your lyrics here.\nFor accurate sync, import an LRC or SRT file, or use Tap to sync while the song plays.";
+
 
 function parseTimestamp(value: string) {
   const match = value.trim().match(/^(\d{1,2}):(\d{2}):(\d{2})(?:[,.](\d{1,3}))?/);
@@ -62,7 +62,7 @@ function timeLabel(seconds: number) {
 
 function App() {
   const [assets, setAssets] = useState<Asset[]>([]);
-  const [lyrics, setLyrics] = useState(demoLyrics);
+  const [lyrics, setLyrics] = useState("");
   const [activeTab, setActiveTab] = useState<Tab>("lyrics");
   const [selectedAsset, setSelectedAsset] = useState<string | null>(null);
   const [selectedAudioId, setSelectedAudioId] = useState<string | null>(null);
@@ -73,6 +73,7 @@ function App() {
   const [fps, setFps] = useState("30");
   const [bitrate, setBitrate] = useState("16");
   const [playing, setPlaying] = useState(false);
+  const [volume, setVolume] = useState(0.85);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [mode, setMode] = useState<"simple" | "advanced">("simple");
@@ -109,6 +110,10 @@ function App() {
       videoRef.current.currentTime = 0;
     }
   }, [selectedAudio?.id, activeVideoId]);
+  useEffect(() => {
+    if (audioRef.current) audioRef.current.volume = volume;
+    if (videoRef.current && !selectedAudio) videoRef.current.volume = volume;
+  }, [volume, selectedAudio?.id, activeVideoId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -257,7 +262,7 @@ function App() {
             <span className="timecode">{timeLabel(currentTime)}</span>
             <input aria-label="Seek audio" className="seek-slider" type="range" min="0" max={Math.max(duration, 0.1)} step="0.01" value={Math.min(currentTime, duration || 0)} onChange={(e) => seek(Number(e.target.value))}/>
             <span className="timecode">{timeLabel(duration)}</span>
-            <Volume2 size={14}/>
+            <Volume2 size={14}/><input aria-label="Playback volume" className="volume-slider" type="range" min="0" max="1" step="0.05" value={volume} onChange={(e) => setVolume(Number(e.target.value))}/>
           </div>
           <div className="timeline">
             <div className="timeline-head"><b><AudioLines size={15}/> Timeline</b><span>{timeLabel(currentTime)}</span><span className="timeline-hint">{cues.length} timed cues</span></div>
