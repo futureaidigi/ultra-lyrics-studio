@@ -6,7 +6,7 @@ import {
 } from "lucide-react";
 
 type Asset = { id: string; file: File; url: string; kind: "image" | "video" | "audio" | "subtitle" | "font" };
-type Tab = "media" | "lyrics" | "templates" | "effects";
+type Tab = "media" | "lyrics" | "fonts" | "templates" | "effects";
 
 const demoLyrics = "Your lyrics will appear here\nPaste or type your song lyrics to begin.";
 
@@ -91,12 +91,16 @@ function App() {
         <div className="top-actions"><button className="icon-button" title="Project settings"><Settings2 size={17}/></button><button className="export-button" onClick={() => setNotice("Export pipeline is the next milestone. Export settings are saved in this workspace.")}><Download size={16}/> Export video</button></div>
       </header>
 
+      <nav className="quick-tools" aria-label="Quick editing tools">
+        {["Select","Trim","Split","Transition","Keyframes","Text","Effects","Color"].map((tool) => <button key={tool} onClick={() => setNotice(`${tool} tool is part of the upcoming editing-engine milestone.`)}>{tool}</button>)}
+      </nav>
       <main className="studio">
         <aside className="left-panel">
           <div className="panel-heading"><div><span className="eyebrow">PROJECT WORKSPACE</span><h2>Editor</h2></div><button className="icon-button"><FolderOpen size={17}/></button></div>
           <nav className="side-tabs">
             <button className={activeTab === "media" ? "active" : ""} onClick={() => setActiveTab("media")}><Layers3 size={16}/> Media</button>
             <button className={activeTab === "lyrics" ? "active" : ""} onClick={() => setActiveTab("lyrics")}><Type size={16}/> Lyrics</button>
+            <button className={activeTab === "fonts" ? "active" : ""} onClick={() => setActiveTab("fonts")}><Type size={16}/> Fonts</button>
             <button className={activeTab === "templates" ? "active" : ""} onClick={() => setActiveTab("templates")}><Clapperboard size={16}/> Templates</button>
             <button className={activeTab === "effects" ? "active" : ""} onClick={() => setActiveTab("effects")}><Sparkles size={16}/> Effects</button>
           </nav>
@@ -122,6 +126,17 @@ function App() {
             <label className="upload-tile compact"><Subtitles size={18}/><span><b>Import SRT / LRC / TXT</b><small>Load timed or plain lyrics</small></span><input type="file" accept=".srt,.lrc,.txt" onChange={(e) => addFiles(e.target.files, "subtitle")}/></label>
             <textarea className="lyrics-input" value={lyrics} onChange={(e) => setLyrics(e.target.value)} placeholder="Paste or type your lyrics here..." />
             <div className="field-note">{lineCount} non-empty lines</div>
+          </section>}
+
+          {activeTab === "fonts" && <section className="panel-content">
+            <div className="section-title"><span>FONT LIBRARY</span><span className="count">{fontAssets.length} custom</span></div>
+            <label className="upload-tile"><Type size={20}/><b>Import custom fonts</b><small>TTF, OTF, WOFF, WOFF2</small><input type="file" accept=".ttf,.otf,.woff,.woff2" multiple onChange={(e) => addFiles(e.target.files, "font")}/></label>
+            <div className="font-preview-card" style={{fontFamily}}>Aa <span>Live typography preview</span></div>
+            <div className="asset-list">{fontAssets.map((asset) => <div className="asset-row" key={asset.id}>
+              <span className="asset-icon"><Type size={15}/></span><span className="asset-name">{asset.file.name}<small>Custom font file</small></span>
+              <button className="remove-button" title="Remove font" onClick={() => removeAsset(asset.id)}><X size={14}/></button>
+            </div>)}</div>
+            <p className="muted-copy">Uploaded fonts are listed here. Font activation and the expanded font catalogue are coming in a later milestone.</p>
           </section>}
 
           {activeTab === "templates" && <section className="panel-content">
