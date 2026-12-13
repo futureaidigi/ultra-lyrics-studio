@@ -259,7 +259,7 @@ function App() {
     const canvas=exportCanvasRef.current;
     if(!canvas || exporting) return;
     if(!window.MediaRecorder || !canvas.captureStream){setNotice("Video export needs Chrome or Edge.");return;}
-    const base=Number(quality.replace("p","")) || 1080;
+    const base=quality==="4K"?2160:(Number(quality.replace("p","")) || 1080);
     const w=aspectRatio==="16:9" ? Math.round(base*16/9) : base;
     const h=aspectRatio==="16:9" ? base : Math.round(base*16/9);
     canvas.width=w; canvas.height=h;
