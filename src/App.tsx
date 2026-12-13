@@ -73,6 +73,7 @@ function App() {
   const [syncIndex, setSyncIndex] = useState(0);
   const [notice, setNotice] = useState("Ready. Import a song and timed lyrics to start.");
   const audioRef = useRef<HTMLAudioElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
   const imageAssets = assets.filter((a) => a.kind === "image" || a.kind === "video");
   const audioAssets = assets.filter((a) => a.kind === "audio");
   const fontAssets = assets.filter((a) => a.kind === "font");
@@ -86,13 +87,18 @@ function App() {
   const lineCount = plainLines.length;
 
   useEffect(() => {
-    if (selectedAudio && audioRef.current && audioRef.current.src !== selectedAudio.url) {
-      audioRef.current.src = selectedAudio.url;
-      audioRef.current.load();
-      setPlaying(false);
-      setCurrentTime(0);
+    setPlaying(false);
+    setCurrentTime(0);
+    setDuration(0);
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
     }
-  }, [selectedAudio?.id]);
+    if (videoRef.current) {
+      videoRef.current.pause();
+      videoRef.current.currentTime = 0;
+    }
+  }, [selectedAudio?.id, activePreview?.id]);
 
   useEffect(() => {
     if (!fontAssets.length) return;
@@ -141,20 +147,54 @@ function App() {
   }
   const handlePlay = async () => {
     const audio = audioRef.current;
-    if (!audio || !selectedAudio) {
-      setNotice("Import an MP3 or WAV soundtrack first.");
+    const video = videoRef.current;
+    const hasAudio = Boolean(selectedAudio && audio);
+    const hasVideo = activePreview?.kind === "video" && Boolean(video);
+    if (!hasAudio && !hasVideo) {
+      setNotice("Upload an MP4 video or MP3/WAV soundtrack before pressing Play.");
+      return;
+    }
+    const shouldPlay = (hasAudio && audio ? audio.paused : true) || (hasVideo && video ? video.paused : false);
+    if (!shouldPlay) {
+      audio?.pause();
+      video?.pause();
+      setPlaying(false);
       return;
     }
     try {
-      if (audio.paused) await audio.play();
-      else audio.pause();
+      if (hasAudio && audio) {
+        if (hasVideo && video) {
+          video.muted = true;
+          video.currentTime = audio.currentTime;
+          await Promise.all([audio.play(), video.play()]);
+        } else {
+          await audio.play();
+        }
+      } else if (hasVideo && video) {
+        video.muted = false;
+        await video.play();
+      }
+      setPlaying(true);
     } catch {
-      setNotice("Audio playback failed. Try an MP3 or WAV file supported by Chrome.");
+      audio?.pause();
+      video?.pause();
+      setPlaying(false);
+      setNotice("Playback failed. This MP4 may use a codec unsupported by Chrome Android. Try H.264 video with AAC audio.");
     }
   };
   const seek = (value: number) => {
-    if (audioRef.current) audioRef.current.currentTime = value;
+    if (audioRef.current && selectedAudio) audioRef.current.currentTime = value;
+    if (videoRef.current && activePreview?.kind === "video") {
+      try { videoRef.current.currentTime = value; } catch { /* metadata may still be loading */ }
+    }
     setCurrentTime(value);
+  };
+  const syncVideoToAudio = (time: number) => {
+    const video = videoRef.current;
+    if (!video || !selectedAudio || !Number.isFinite(time)) return;
+    if (Math.abs(video.currentTime - time) > 0.35 && video.readyState >= 1) {
+      try { video.currentTime = time; } catch { /* wait for video metadata */ }
+    }
   };
   const tapSync = () => {
     if (parsedCues.length) {
@@ -173,7 +213,7 @@ function App() {
   };
   const clearSync = () => { setManualCues([]); setSyncIndex(0); setNotice("Manual lyric timing cleared."); };
   const renderPreview = () => {
-    if (activePreview?.kind === "video") return <video className="preview-media" src={activePreview.url} controls playsInline />;
+    if (activePreview?.kind === "video") return <video ref={videoRef} className="preview-media" src={activePreview.url} playsInline preload="metadata" muted={Boolean(selectedAudio)} onLoadedMetadata={(e) => { if (!selectedAudio) setDuration(e.currentTarget.duration || 0); }} onTimeUpdate={(e) => { if (!selectedAudio) setCurrentTime(e.currentTarget.currentTime); }} onPlay={() => { if (!selectedAudio) setPlaying(true); }} onPause={() => { if (!selectedAudio) setPlaying(false); }} onEnded={() => { if (!selectedAudio) setPlaying(false); }} onError={() => setNotice("This MP4 could not be decoded by Chrome Android. Re-export as MP4 H.264 + AAC and try again.")} />;
     if (activePreview?.kind === "image") return <img className="preview-media" src={activePreview.url} alt={activePreview.file.name} />;
     return <div className="preview-placeholder"><div className="preview-orb"><AudioLines size={30}/></div><span>YOUR CANVAS</span><small>Upload images or video to preview your scene</small></div>;
   };
