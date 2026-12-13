@@ -78,6 +78,10 @@ function App() {
   const [exportTotalFrames, setExportTotalFrames] = useState(0);
   const [aspectRatio, setAspectRatio] = useState<"16:9" | "9:16">("16:9");
   const [muteVideoAudio, setMuteVideoAudio] = useState(false);
+  const [exportFormat, setExportFormat] = useState<"webm" | "mp4">("mp4");
+  const [imageDurations, setImageDurations] = useState<Record<string, number>>({});
+  const [lyricPosition, setLyricPosition] = useState({ x: 50, y: 78 });
+  const [lyricSelected, setLyricSelected] = useState(false);
   const exportCanvasRef = useRef<HTMLCanvasElement>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const cancelExportRef = useRef(false);
@@ -204,7 +208,7 @@ function App() {
         }
         await audio.play();
       } else if (hasVideo && video) {
-        video.muted = false;
+        video.muted = muteVideoAudio;
         await video.play();
       }
       setPlaying(true);
@@ -267,8 +271,9 @@ function App() {
     const ctx=canvas.getContext("2d"); if(!ctx)return;
     const audio=audioRef.current, video=videoRef.current;
     if(!audio&&!video&&!activePreview){setNotice("Import audio or video before exporting.");return;}
-    const mime=["video/webm;codecs=vp9","video/webm;codecs=vp8","video/webm"].find(v=>MediaRecorder.isTypeSupported(v));
-    if(!mime){setNotice("WebM encoder unavailable in this browser.");return;}
+    const mimeCandidates=exportFormat==="mp4" ? ["video/mp4;codecs=avc1.42E01E,mp4a.40.2","video/mp4"] : ["video/webm;codecs=vp9","video/webm;codecs=vp8","video/webm"];
+    const mime=mimeCandidates.find(v=>MediaRecorder.isTypeSupported(v));
+    if(!mime){setNotice(exportFormat.toUpperCase()+" export is not supported by this browser. Choose WebM or use a browser with MP4 MediaRecorder support.");return;}
     const fpsValue=Number(fps);
     const stream=canvas.captureStream(fpsValue);
     const capturedStreams:MediaStream[]=[];
@@ -326,7 +331,7 @@ function App() {
         const cancelled=cancelExportRef.current;
         if(!cancelled){
           const blob=new Blob(chunks,{type:mime}),url=URL.createObjectURL(blob),a=document.createElement("a");
-          a.href=url;a.download="ultra-lyrics-studio.webm";a.click();
+          a.href=url;a.download="ultra-lyrics-studio."+(mime.startsWith("video/mp4")?"mp4":"webm");a.click();
           window.setTimeout(()=>URL.revokeObjectURL(url),60000);
           setExportFrames(expectedFrames);
           setNotice("Export complete: "+expectedFrames+"/"+expectedFrames+" frames · "+aspectRatio+" · "+quality+" · "+fps+" fps · target "+bitrate+" Mbps.");
@@ -334,7 +339,7 @@ function App() {
         stream.getTracks().forEach(t=>t.stop());
         capturedStreams.forEach(mediaStream=>mediaStream.getTracks().forEach(t=>t.stop()));
         recorderRef.current=null;exportFrameRef.current=null;setExporting(false);
-        if(video)video.muted=Boolean(selectedAudio);
+        if(video)video.muted=Boolean(selectedAudio)||muteVideoAudio;
       };
       recorder.onerror=()=>{
         audio?.pause();video?.pause();stream.getTracks().forEach(t=>t.stop());
@@ -363,7 +368,7 @@ function App() {
     }
   };
   const renderPreview = () => {
-    if (activePreview?.kind === "video") return <video ref={videoRef} className="preview-media" src={activePreview.url} playsInline preload="metadata" muted={Boolean(selectedAudio)} onLoadedMetadata={(e) => { if (!selectedAudio) setDuration(e.currentTarget.duration || 0); }} onTimeUpdate={(e) => { if (!selectedAudio) setCurrentTime(e.currentTarget.currentTime); }} onPlay={() => { if (!selectedAudio) setPlaying(true); }} onPause={() => { if (!selectedAudio) setPlaying(false); }} onEnded={() => { if (selectedAudio) audioRef.current?.pause(); setPlaying(false); }} onError={() => { setPlaying(false); setNotice("MP4 decode failed in Chrome. Try MP4 with H.264 video and AAC audio."); }} />;
+    if (activePreview?.kind === "video") return <video ref={videoRef} className="preview-media" src={activePreview.url} playsInline preload="metadata" muted={Boolean(selectedAudio) || muteVideoAudio} onLoadedMetadata={(e) => { if (!selectedAudio) setDuration(e.currentTarget.duration || 0); }} onTimeUpdate={(e) => { if (!selectedAudio) setCurrentTime(e.currentTarget.currentTime); }} onPlay={() => { if (!selectedAudio) setPlaying(true); }} onPause={() => { if (!selectedAudio) setPlaying(false); }} onEnded={() => { if (selectedAudio) audioRef.current?.pause(); setPlaying(false); }} onError={() => { setPlaying(false); setNotice("MP4 decode failed in Chrome. Try MP4 with H.264 video and AAC audio."); }} />;
     if (activePreview?.kind === "image") return <img className="preview-media" src={activePreview.url} alt={activePreview.file.name} />;
     return <div className="preview-placeholder"><div className="preview-orb"><AudioLines size={30}/></div><span>YOUR CANVAS</span><small>Upload images or video to preview your scene</small></div>;
   };
@@ -383,7 +388,7 @@ function App() {
       <main className="studio">
         <section className="center-panel">
           <div className="canvas-toolbar"><div><span className="eyebrow">LIVE PREVIEW</span><b>Scene preview</b></div><div className="canvas-tools"><select className="ratio-select" aria-label="Preview aspect ratio" value={aspectRatio} onChange={e=>setAspectRatio(e.target.value as "16:9"|"9:16")}><option value="16:9">16:9</option><option value="9:16">9:16</option></select><span className="preview-quality">PREVIEW</span></div></div>
-          <div className="preview-stage"><div className="preview-frame" style={{aspectRatio:aspectRatio==="16:9"?"16 / 9":"9 / 16",width:aspectRatio==="16:9"?"min(100%, 920px)":"auto",height:aspectRatio==="9:16"?"100%":"auto"}}>{renderPreview()}<div className="lyric-overlay" style={{fontFamily, fontSize, color: textColor}}>{previewLyric}</div></div></div>
+          <div className="preview-stage"><div className="preview-frame" style={{aspectRatio:aspectRatio==="16:9"?"16 / 9":"9 / 16",width:aspectRatio==="16:9"?"min(100%, 920px)":"auto",height:aspectRatio==="9:16"?"100%":"auto"}}>{renderPreview()}<div className={"lyric-overlay " + (lyricSelected ? "lyric-selected" : "")} style={{fontFamily, fontSize, color: textColor, left: lyricPosition.x+"%", top: lyricPosition.y+"%", bottom:"auto", transform:"translate(-50%,-50%)", cursor:"grab", pointerEvents:"auto"}} onClick={()=>setLyricSelected(true)} onPointerDown={e=>{setLyricSelected(true);e.currentTarget.setPointerCapture(e.pointerId);}} onPointerMove={e=>{if(e.buttons!==1)return;const r=e.currentTarget.parentElement?.getBoundingClientRect();if(!r)return;setLyricPosition({x:Math.max(5,Math.min(95,(e.clientX-r.left)/r.width*100)),y:Math.max(5,Math.min(95,(e.clientY-r.top)/r.height*100))});}}>{previewLyric || "Select lyric layer"}</div></div></div>
           <div className="transport">
             <button className="play-button" onClick={handlePlay}>{playing ? <Pause size={15} fill="currentColor"/> : <Play size={15} fill="currentColor"/>}</button>
             <span className="timecode">{timeLabel(currentTime)}</span>
@@ -394,7 +399,7 @@ function App() {
           <div className="timeline">
             <div className="timeline-head"><b><AudioLines size={15}/> Timeline</b><span>{timeLabel(currentTime)}</span><span className="timeline-hint">{cues.length} timed cues</span></div>
             {["Images / Video","Lyrics","Audio"].map((track, i) => <div className="track-row" key={track}><span className="track-label">{track}</span><div className="track-lane">
-              {i === 0 && imageAssets.length > 0 ? imageAssets.map((a) => <button className="clip" key={a.id} onClick={() => setSelectedAsset(a.id)}>{a.file.name}</button>) :
+              {i === 0 && imageAssets.length > 0 ? imageAssets.map((a) => <button className="clip image-clip" key={a.id} style={{minWidth:Math.max(90,(imageDurations[a.id]??5)*18)+"px"}} onClick={() => setSelectedAsset(a.id)}>{a.file.name} · {imageDurations[a.id]??5}s</button>) :
                i === 1 && cues.length > 0 ? cues.map((cue, index) => <button className="clip lyric-clip" key={index} title={cue.text} onClick={() => seek(cue.time)}>{timeLabel(cue.time)} · {cue.text}</button>) :
                i === 1 && lineCount ? <span className="lane-placeholder">{lineCount} untimed lines · play song and tap sync</span> :
                i === 2 && selectedAudio ? <span className="clip audio-clip">{selectedAudio.file.name}</span> :
@@ -420,9 +425,9 @@ function App() {
               <label className="upload-tile"><Music2 size={18}/><b>Audio</b><small>MP3 / WAV</small><input type="file" accept="audio/*" multiple onChange={(e) => addFiles(e.target.files, "audio")}/></label>
               <label className="upload-tile"><Subtitles size={18}/><b>Lyrics file</b><small>LRC / SRT / TXT</small><input type="file" accept=".lrc,.srt,.txt" multiple onChange={(e) => addFiles(e.target.files, "subtitle")}/></label>
             </div>
-            <div className="asset-list">{assets.map((asset) => <div className={selectedAsset === asset.id || selectedAudioId === asset.id ? "asset-row selected" : "asset-row"} key={asset.id} onClick={() => asset.kind === "audio" ? setSelectedAudioId(asset.id) : setSelectedAsset(asset.id)}>
+            {activePreview?.kind === "video" && <div className="video-edit-tools"><div className="section-title"><span>VIDEO EDITING</span><span className="count">SOURCE AUDIO</span></div><label className="export-check"><input type="checkbox" checked={muteVideoAudio || Boolean(selectedAudio)} onChange={e=>setMuteVideoAudio(e.target.checked)} disabled={Boolean(selectedAudio)}/> Mute original video audio{selectedAudio ? " (separate soundtrack active)" : ""}</label><small className="muted-copy">Audio controls apply to the selected source video during preview and export.</small></div>}<div className="asset-list">{assets.map((asset) => <div className={selectedAsset === asset.id || selectedAudioId === asset.id ? "asset-row selected" : "asset-row"} key={asset.id} onClick={() => asset.kind === "audio" ? setSelectedAudioId(asset.id) : setSelectedAsset(asset.id)}>
               <span className="asset-icon">{asset.kind === "audio" ? <Music2 size={14}/> : asset.kind === "font" ? <Type size={14}/> : asset.kind === "subtitle" ? <Subtitles size={14}/> : asset.kind === "video" ? <Film size={14}/> : <ImagePlus size={14}/>}</span>
-              <span className="asset-name">{asset.file.name}<small>{(asset.file.size / 1024 / 1024).toFixed(1)} MB · {asset.kind}</small></span>
+              <span className="asset-name">{asset.file.name}<small>{(asset.file.size / 1024 / 1024).toFixed(1)} MB · {asset.kind}</small>{asset.kind==="image" && <span className="image-duration-control"><small>Clip length · {imageDurations[asset.id]??5}s</small><input aria-label={"Duration for "+asset.file.name} type="range" min="1" max="30" step="0.5" value={imageDurations[asset.id]??5} onClick={e=>e.stopPropagation()} onChange={e=>setImageDurations(v=>({...v,[asset.id]:Number(e.target.value)}))}/></span>}</span>
               {asset.kind === "audio" && <button className="mini-action" onClick={(e) => {e.stopPropagation();setSelectedAudioId(asset.id);}}>Use</button>}
               <button className="remove-button" title="Remove asset" onClick={(e) => {e.stopPropagation();removeAsset(asset.id);}}><X size={14}/></button>
             </div>)}</div>
@@ -446,7 +451,7 @@ function App() {
 
         <aside className={"right-panel " + (mobileWorkspace === "inspector" ? "" : "mobile-hidden")}>
           <div className="panel-heading"><div><span className="eyebrow">STYLE & OUTPUT</span><h2>Inspector</h2></div><Settings2 size={16}/></div>
-          <section className="inspector-section"><div className="section-title"><span>LYRIC STYLE</span><Type size={14}/></div>
+          <section className="inspector-section"><div className="section-title"><span>LYRIC STYLE</span><Type size={14}/></div><div className="control-row"><label className="control-label">Preview lyric layer</label><button className="text-button" onClick={()=>setLyricSelected(v=>!v)}>{lyricSelected?"Selected":"Select"}</button></div><div className="control-row"><label className="control-label">Lyric height / size</label><b>{fontSize}px</b></div><input type="range" min="16" max="140" value={fontSize} onChange={e=>setFontSize(Number(e.target.value))}/><div className="control-row"><label className="control-label">Vertical position</label><b>{Math.round(lyricPosition.y)}%</b></div><input type="range" min="5" max="95" value={lyricPosition.y} onChange={e=>setLyricPosition(v=>({...v,y:Number(e.target.value)}))}/>
             <label className="control-label">Font family</label><select value={fontFamily} onChange={(e) => setFontFamily(e.target.value)}><option>Georgia</option><option>Arial</option><option>Impact</option><option>Trebuchet MS</option><option>Courier New</option>{fontAssets.map((asset) => <option key={asset.id} value={uploadedFontFamily(asset)}>{asset.file.name}</option>)}</select>
             <div className="control-row"><label className="control-label">Font size</label><b>{fontSize}px</b></div><input type="range" min="16" max="100" value={fontSize} onChange={(e) => setFontSize(Number(e.target.value))}/>
             <div className="control-row"><label className="control-label">Text color</label><input className="color-input" type="color" value={textColor} onChange={(e) => setTextColor(e.target.value)}/></div>
@@ -465,9 +470,9 @@ function App() {
         <label className="control-label">Resolution</label><select value={quality} disabled={exporting} onChange={e=>setQuality(e.target.value)}>{["720p","1080p","1440p","4K"].map(v=><option key={v}>{v}</option>)}</select>
         <label className="control-label">Frame rate</label><select value={fps} disabled={exporting} onChange={e=>setFps(e.target.value)}>{["24","25","30","50","60"].map(v=><option key={v}>{v}</option>)}</select>
         <label className="control-label">Bitrate (Mbps)</label><select value={bitrate} disabled={exporting} onChange={e=>setBitrate(e.target.value)}>{["8","16","25","40","60","80","100","120","150"].map(v=><option key={v}>{v}</option>)}</select>
-        <label className="export-check"><input type="checkbox" checked={muteVideoAudio || Boolean(selectedAudio)} onChange={e=>setMuteVideoAudio(e.target.checked)} disabled={exporting || Boolean(selectedAudio)}/> Mute original video audio{selectedAudio ? " (separate soundtrack is active)" : ""}</label>
+        <label className="control-label">Export format</label><select value={exportFormat} disabled={exporting} onChange={e=>setExportFormat(e.target.value as "webm"|"mp4")}><option value="mp4">MP4 (if browser encoder supports it)</option><option value="webm">WebM</option></select>
         <div className="export-progress-wrap"><div className="export-progress-meta"><b>{exportFrames} / {exportTotalFrames} frames</b><b>{exportTotalFrames?Math.floor(exportFrames/exportTotalFrames*100):0}%</b></div><div className="export-progress"><div style={{width:(exporting&&exportTotalFrames?Math.min(100,exportFrames/exportTotalFrames*100):0)+"%"}}/></div></div>
-        <p className="muted-copy">Exports WebM in your browser. 150 Mbps is a requested target; the browser may cap it. Keep this tab open while rendering.</p>
+        <p className="muted-copy">Exports {exportFormat.toUpperCase()} using the browser encoder. MP4 availability depends on browser/device support. 150 Mbps is a requested target; the browser may cap it. Keep this tab open while rendering.</p>
         {exporting?<button className="wide-button cancel-export-button" onClick={cancelExport}>Cancel export</button>:<button className="wide-button" onClick={exportVideo}>Start export</button>}
       </section></div>}
       <canvas ref={exportCanvasRef} className="export-canvas"/>
