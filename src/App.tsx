@@ -72,6 +72,9 @@ function App() {
   const [quality, setQuality] = useState("1080p");
   const [fps, setFps] = useState("30");
   const [bitrate, setBitrate] = useState("16");
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const exportCanvasRef = useRef<HTMLCanvasElement>(null);
   const [playing, setPlaying] = useState(false);
   const [volume, setVolume] = useState(0.85);
   const [currentTime, setCurrentTime] = useState(0);
@@ -236,6 +239,46 @@ function App() {
     setNotice("Synced line " + (syncIndex + 1) + " at " + timeLabel(currentTime) + ".");
   };
   const clearSync = () => { setManualCues([]); setSyncIndex(0); setNotice("Manual lyric timing cleared."); };
+  const exportVideo = async () => {
+    const canvas=exportCanvasRef.current;
+    if(!canvas || exporting) return;
+    if(!window.MediaRecorder || !canvas.captureStream){setNotice("Video export needs Chrome or Edge.");return;}
+    const sizes:Record<string,[number,number]>={"720p":[1280,720],"1080p":[1920,1080],"1440p":[2560,1440],"4K":[3840,2160]};
+    const [w,h]=sizes[quality]||sizes["1080p"]; canvas.width=w; canvas.height=h;
+    const ctx=canvas.getContext("2d"); if(!ctx)return;
+    const audio=audioRef.current, video=videoRef.current;
+    if(!audio&&!video&&!activePreview){setNotice("Import audio or video before exporting.");return;}
+    const mime=["video/webm;codecs=vp9","video/webm;codecs=vp8","video/webm"].find(v=>MediaRecorder.isTypeSupported(v));
+    if(!mime){setNotice("WebM encoder unavailable in this browser.");return;}
+    const stream=canvas.captureStream(Number(fps));
+    const media=(audio||video) as (HTMLMediaElement & {captureStream?:()=>MediaStream})|null;
+    media?.captureStream?.().getAudioTracks().forEach(t=>stream.addTrack(t));
+    const chunks:BlobPart[]=[];
+    const recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:Math.min(150,Number(bitrate))*1000000});
+    const total=audio?.duration||video?.duration||duration;
+    if(!Number.isFinite(total)||total<=0){stream.getTracks().forEach(t=>t.stop());setNotice("Wait for media duration to load.");return;}
+    const draw=()=>{
+      ctx.fillStyle="#080a10";ctx.fillRect(0,0,w,h);
+      if(video&&video.readyState>=2&&video.videoWidth){const z=Math.max(w/video.videoWidth,h/video.videoHeight),dw=video.videoWidth*z,dh=video.videoHeight*z;ctx.drawImage(video,(w-dw)/2,(h-dh)/2,dw,dh);}
+      else if(activePreview?.kind==="image"){const img=document.querySelector(".preview-media") as HTMLImageElement|null;if(img?.complete&&img.naturalWidth){const z=Math.max(w/img.naturalWidth,h/img.naturalHeight),dw=img.naturalWidth*z,dh=img.naturalHeight*z;ctx.drawImage(img,(w-dw)/2,(h-dh)/2,dw,dh);}}
+      const t=audio?.currentTime??video?.currentTime??0;
+      const cue=[...cues].reverse().find(x=>t>=x.time&&(x.end===undefined||t<=x.end));
+      const lyric=cue?.text??(cues.length?"":plainLines[0]??"");
+      if(lyric){ctx.font="bold "+Math.round(fontSize*h/720)+"px "+fontFamily;ctx.textAlign="center";ctx.textBaseline="middle";ctx.lineWidth=Math.max(3,h/180);ctx.strokeStyle="#000";ctx.fillStyle=textColor;ctx.strokeText(lyric,w/2,h*.82,w*.86);ctx.fillText(lyric,w/2,h*.82,w*.86);}
+    };
+    try{
+      await document.fonts.ready;
+      if(audio){audio.currentTime=0;await audio.play();}
+      if(video){video.currentTime=0;if(!audio)video.muted=false;await video.play();}
+      setExporting(true);
+      recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
+      recorder.onstop=()=>{audio?.pause();video?.pause();const blob=new Blob(chunks,{type:mime}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download="ultra-lyrics-studio.webm";a.click();window.setTimeout(()=>URL.revokeObjectURL(url),60000);stream.getTracks().forEach(t=>t.stop());setExporting(false);setNotice("Export complete: WebM "+quality+", "+fps+" fps, target "+bitrate+" Mbps.");};
+      recorder.onerror=()=>{audio?.pause();video?.pause();stream.getTracks().forEach(t=>t.stop());setExporting(false);setNotice("Export failed. Try lower settings.");};
+      recorder.start(500);
+      const tick=()=>{draw();const t=audio?.currentTime??video?.currentTime??0;if(t>=total||audio?.ended||video?.ended)recorder.stop();else requestAnimationFrame(tick);};
+      requestAnimationFrame(tick);
+    }catch(e){stream.getTracks().forEach(t=>t.stop());setExporting(false);setNotice("Export failed: "+(e instanceof Error?e.message:"media error"));}
+  };
   const renderPreview = () => {
     if (activePreview?.kind === "video") return <video ref={videoRef} className="preview-media" src={activePreview.url} playsInline preload="metadata" muted={Boolean(selectedAudio)} onLoadedMetadata={(e) => { if (!selectedAudio) setDuration(e.currentTarget.duration || 0); }} onTimeUpdate={(e) => { if (!selectedAudio) setCurrentTime(e.currentTarget.currentTime); }} onPlay={() => { if (!selectedAudio) setPlaying(true); }} onPause={() => { if (!selectedAudio) setPlaying(false); }} onEnded={() => { if (selectedAudio) audioRef.current?.pause(); setPlaying(false); }} onError={() => { setPlaying(false); setNotice("MP4 decode failed in Chrome. Try MP4 with H.264 video and AAC audio."); }} />;
     if (activePreview?.kind === "image") return <img className="preview-media" src={activePreview.url} alt={activePreview.file.name} />;
@@ -249,7 +292,7 @@ function App() {
         <div className="topbar-center"><span className="status-dot"/> Untitled project <ChevronDown size={14}/><span className="saved-label">Local project</span></div>
         <div className="top-actions">
           <div className="mode-switch"><button className={mode === "simple" ? "active" : ""} onClick={() => setMode("simple")}>Simple</button><button className={mode === "advanced" ? "active" : ""} onClick={() => setMode("advanced")}>Advanced</button></div>
-          <button className="export-button" onClick={() => setNotice("MP4 rendering is not available yet. The export engine is a separate upcoming milestone.")}><Download size={15}/> Export</button>
+          <button className="export-button" onClick={() => setExportOpen(true)}><Download size={15}/> Export</button>
         </div>
       </header>
 
@@ -327,12 +370,21 @@ function App() {
           {mode === "advanced" && <section className="inspector-section"><div className="section-title"><span>ADVANCED EXPORT PROFILE</span><Download size={14}/></div>
             <label className="control-label">Resolution</label><select value={quality} onChange={(e) => setQuality(e.target.value)}><option>720p</option><option>1080p</option><option>4K</option></select>
             <label className="control-label">Frame rate</label><select value={fps} onChange={(e) => setFps(e.target.value)}>{["24","25","30","50","60"].map((v) => <option key={v}>{v}</option>)}</select>
-            <label className="control-label">Bitrate (Mbps)</label><select value={bitrate} onChange={(e) => setBitrate(e.target.value)}>{["8","16","25","40","60"].map((v) => <option key={v}>{v}</option>)}</select>
+            <label className="control-label">Bitrate (Mbps)</label><select value={bitrate} onChange={(e) => setBitrate(e.target.value)}>{["8","16","25","40","60","80","100","120","150"].map((v) => <option key={v}>{v}</option>)}</select>
           </section>}
           <section className="inspector-section"><div className="section-title"><span>PROJECT INFO</span></div><div className="info-row"><span>Media assets</span><b>{assets.length}</b></div><div className="info-row"><span>Lyrics lines</span><b>{lineCount}</b></div><div className="info-row"><span>Timed cues</span><b>{cues.length}</b></div><div className="info-row"><span>Duration</span><b>{timeLabel(duration)}</b></div></section>
         </aside>
       </main>
       <footer className="statusbar"><span><i className="status-dot"/> {notice}</span><span>ULTRA LYRICS STUDIO <b>v0.2.0</b></span></footer>
+      {exportOpen && <div className="export-backdrop"><section className="export-dialog">
+        <div className="panel-heading"><div><span className="eyebrow">RENDER SETTINGS</span><h2>Export video</h2></div><button className="icon-button" disabled={exporting} onClick={()=>setExportOpen(false)}><X size={16}/></button></div>
+        <label className="control-label">Resolution</label><select value={quality} disabled={exporting} onChange={e=>setQuality(e.target.value)}>{["720p","1080p","1440p","4K"].map(v=><option key={v}>{v}</option>)}</select>
+        <label className="control-label">Frame rate</label><select value={fps} disabled={exporting} onChange={e=>setFps(e.target.value)}>{["24","25","30","50","60"].map(v=><option key={v}>{v}</option>)}</select>
+        <label className="control-label">Bitrate (Mbps)</label><select value={bitrate} disabled={exporting} onChange={e=>setBitrate(e.target.value)}>{["8","16","25","40","60","80","100","120","150"].map(v=><option key={v}>{v}</option>)}</select>
+        <p className="muted-copy">Browser export saves WebM. 150 Mbps is a target; the browser encoder may cap it. Keep this tab open while rendering.</p>
+        <button className="wide-button" disabled={exporting} onClick={exportVideo}>{exporting?"Rendering…":"Start export"}</button>
+      </section></div>}
+      <canvas ref={exportCanvasRef} className="export-canvas"/>
       {selectedAudio && <audio ref={audioRef} src={selectedAudio.url} preload="metadata" onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)} onTimeUpdate={(e) => { setCurrentTime(e.currentTarget.currentTime); syncVideoToAudio(e.currentTarget.currentTime); }} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => { setPlaying(false); videoRef.current?.pause(); }} onError={() => { setPlaying(false); setNotice("Audio decode failed. Try MP3 or AAC audio."); }}/>}
     </div>
   );
