@@ -12,33 +12,39 @@ type LyricCue = { time: number; text: string; end?: number };
 const demoLyrics = "Paste or type your lyrics here.\nFor accurate sync, import an LRC or SRT file, or use Tap to sync while the song plays.";
 
 function parseTimestamp(value: string) {
-  const parts = value.replace(",", ".").split(":");
-  if (parts.length === 3) return Number(parts[0]) * 3600 + Number(parts[1]) * 60 + Number(parts[2]);
-  if (parts.length === 2) return Number(parts[0]) * 60 + Number(parts[1]);
+  const match = value.trim().match(/^(\\d{1,2}):(\\d{2}):(\\d{2})(?:[,.](\\d{1,3}))?/);
+  if (match) return Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]) + Number("0." + (match[4] ?? "0"));
+  const short = value.trim().match(/^(\\d{1,2}):(\\d{2})(?:[.:](\\d{1,3}))?/);
+  if (short) return Number(short[1]) * 60 + Number(short[2]) + Number("0." + (short[3] ?? "0"));
   return 0;
 }
 function parseLyrics(source: string): LyricCue[] {
   const lrc: LyricCue[] = [];
-  const lrcPattern = /^\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]\s*(.*)$/;
-  source.split(/\r?\n/).forEach((line) => {
-    const match = line.match(lrcPattern);
-    if (match) {
+  const lrcPattern = /\\[(\\d{1,2}):(\\d{2})(?:[.:](\\d{1,3}))?\\]/g;
+  source.split(/\\r?\\n/).forEach((line) => {
+    const matches = [...line.matchAll(lrcPattern)];
+    if (!matches.length) return;
+    const text = line.slice((matches[matches.length - 1].index ?? 0) + matches[matches.length - 1][0].length).trim();
+    if (!text || /^([a-z]+):/i.test(text)) return;
+    matches.forEach((match) => {
       const fraction = match[3] ? Number("0." + match[3]) : 0;
-      lrc.push({ time: Number(match[1]) * 60 + Number(match[2]) + fraction, text: match[4].trim() });
-    }
+      lrc.push({ time: Number(match[1]) * 60 + Number(match[2]) + fraction, text });
+    });
   });
-  if (lrc.length) return lrc.filter((cue) => cue.text).sort((a, b) => a.time - b.time);
+  if (lrc.length) return lrc.sort((a, b) => a.time - b.time);
 
   const srt: LyricCue[] = [];
-  const blocks = source.trim().split(/\n\s*\n/);
+  const normalized = source.replace(/\\r/g, "");
+  const blocks = normalized.trim().split(/\\n\\s*\\n/);
   for (const block of blocks) {
-    const lines = block.split(/\r?\n/);
+    const lines = block.split("\\n");
     const timeLine = lines.find((line) => line.includes("-->"));
     if (!timeLine) continue;
-    const [start, end] = timeLine.split("-->").map((part) => part.trim());
+    const timeMatch = timeLine.match(/(\\d{1,2}:\\d{2}:\\d{2}[,.]\\d{1,3})\\s*-->\\s*(\\d{1,2}:\\d{2}:\\d{2}[,.]\\d{1,3})/);
+    if (!timeMatch) continue;
     const textStart = lines.indexOf(timeLine) + 1;
     const text = lines.slice(textStart).join(" ").replace(/<[^>]*>/g, "").trim();
-    if (text) srt.push({ time: parseTimestamp(start), end: parseTimestamp(end), text });
+    if (text) srt.push({ time: parseTimestamp(timeMatch[1]), end: parseTimestamp(timeMatch[2]), text });
   }
   return srt.sort((a, b) => a.time - b.time);
 }
@@ -79,6 +85,7 @@ function App() {
   const fontAssets = assets.filter((a) => a.kind === "font");
   const selectedAudio = audioAssets.find((a) => a.id === selectedAudioId) ?? audioAssets[0];
   const activePreview = assets.find((a) => a.id === selectedAsset && (a.kind === "image" || a.kind === "video")) ?? imageAssets[0];
+  const activeVideoId = activePreview?.kind === "video" ? activePreview.id : null;
   const parsedCues = useMemo(() => parseLyrics(lyrics), [lyrics]);
   const plainLines = useMemo(() => lyrics.split(/\r?\n/).map(cleanLyricLine).filter((line) => line && !line.startsWith("#") && !line.startsWith("[interlude")), [lyrics]);
   const cues = parsedCues.length ? parsedCues : manualCues;
@@ -98,7 +105,7 @@ function App() {
       videoRef.current.pause();
       videoRef.current.currentTime = 0;
     }
-  }, [selectedAudio?.id, activePreview?.id]);
+  }, [selectedAudio?.id, activeVideoId]);
 
   useEffect(() => {
     if (!fontAssets.length) return;
@@ -154,8 +161,8 @@ function App() {
       setNotice("Upload an MP4 video or MP3/WAV soundtrack before pressing Play.");
       return;
     }
-    const shouldPlay = hasAudio && audio ? audio.paused : hasVideo && video ? video.paused : false;
-    if (!shouldPlay) {
+    const currentlyPlaying = hasAudio && audio ? !audio.paused : hasVideo && video ? !video.paused : playing;
+    if (currentlyPlaying) {
       audio?.pause();
       video?.pause();
       setPlaying(false);
@@ -165,21 +172,22 @@ function App() {
       if (hasAudio && audio) {
         if (hasVideo && video) {
           video.muted = true;
-          video.currentTime = audio.currentTime;
-          await Promise.all([audio.play(), video.play()]);
-        } else {
-          await audio.play();
+          if (video.readyState >= 1) video.currentTime = Math.min(audio.currentTime, Number.isFinite(video.duration) ? video.duration : audio.currentTime);
+          await video.play();
         }
+        await audio.play();
       } else if (hasVideo && video) {
         video.muted = false;
         await video.play();
       }
       setPlaying(true);
-    } catch {
+      setNotice("Playback started.");
+    } catch (error) {
       audio?.pause();
       video?.pause();
       setPlaying(false);
-      setNotice("Playback failed. This MP4 may use a codec unsupported by Chrome Android. Try H.264 video with AAC audio.");
+      const detail = error instanceof Error ? error.message : "Unknown playback error";
+      setNotice("Playback failed: " + detail + ". For Android Chrome use MP4 H.264 video + AAC audio.");
     }
   };
   const seek = (value: number) => {
@@ -213,7 +221,7 @@ function App() {
   };
   const clearSync = () => { setManualCues([]); setSyncIndex(0); setNotice("Manual lyric timing cleared."); };
   const renderPreview = () => {
-    if (activePreview?.kind === "video") return <video ref={videoRef} className="preview-media" src={activePreview.url} playsInline preload="metadata" muted={Boolean(selectedAudio)} onLoadedMetadata={(e) => { if (!selectedAudio) setDuration(e.currentTarget.duration || 0); }} onTimeUpdate={(e) => { if (!selectedAudio) setCurrentTime(e.currentTarget.currentTime); }} onPlay={() => { if (!selectedAudio) setPlaying(true); }} onPause={() => { if (!selectedAudio) setPlaying(false); }} onEnded={() => { if (!selectedAudio) setPlaying(false); }} onError={() => setNotice("This MP4 could not be decoded by Chrome Android. Re-export as MP4 H.264 + AAC and try again.")} />;
+    if (activePreview?.kind === "video") return <video ref={videoRef} className="preview-media" src={activePreview.url} playsInline preload="metadata" muted={Boolean(selectedAudio)} onLoadedMetadata={(e) => { if (!selectedAudio) setDuration(e.currentTarget.duration || 0); }} onTimeUpdate={(e) => { if (!selectedAudio) setCurrentTime(e.currentTarget.currentTime); }} onPlay={() => { if (!selectedAudio) setPlaying(true); }} onPause={() => { if (!selectedAudio) setPlaying(false); }} onEnded={() => { if (selectedAudio) audioRef.current?.pause(); setPlaying(false); }} onError={() => { setPlaying(false); setNotice("MP4 decode failed in Chrome. Try MP4 with H.264 video and AAC audio."); }} />;
     if (activePreview?.kind === "image") return <img className="preview-media" src={activePreview.url} alt={activePreview.file.name} />;
     return <div className="preview-placeholder"><div className="preview-orb"><AudioLines size={30}/></div><span>YOUR CANVAS</span><small>Upload images or video to preview your scene</small></div>;
   };
@@ -309,7 +317,7 @@ function App() {
         </aside>
       </main>
       <footer className="statusbar"><span><i className="status-dot"/> {notice}</span><span>ULTRA LYRICS STUDIO <b>v0.2.0</b></span></footer>
-      {selectedAudio && <audio ref={audioRef} src={selectedAudio.url} preload="metadata" onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)} onTimeUpdate={(e) => { setCurrentTime(e.currentTarget.currentTime); syncVideoToAudio(e.currentTarget.currentTime); }} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => { setPlaying(false); videoRef.current?.pause(); }} onError={() => setNotice("Audio format not supported by this browser. Try MP3 or AAC audio.")}/>}
+      {selectedAudio && <audio ref={audioRef} src={selectedAudio.url} preload="metadata" onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)} onTimeUpdate={(e) => { setCurrentTime(e.currentTarget.currentTime); syncVideoToAudio(e.currentTarget.currentTime); }} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => { setPlaying(false); videoRef.current?.pause(); }} onError={() => { setPlaying(false); setNotice("Audio decode failed. Try MP3 or AAC audio."); }}/>}
     </div>
   );
 }
