@@ -717,7 +717,7 @@ function App() {
             <button className="text-button" onClick={clearSync}>Clear manual timing</button>
           </section>}
           {activeTab === "fonts" && <section className="panel-content">
-            <div className="section-title"><span>FONT LIBRARY</span><span className="count">{fontAssets.length} custom</span></div>
+            <div className="section-title"><span>FONT LIBRARY</span><span className="count">120 built-in · {fontAssets.length} custom</span></div>
             <label className="upload-tile font-upload"><Type size={18}/><b>Import font files</b><small>TTF / OTF / WOFF / WOFF2<input type="file" accept=".ttf,.otf,.woff,.woff2" multiple onChange={(e) => addFiles(e.target.files, "font")}/></small></label>
             <label className="control-label">Preview font</label><select value={fontFamily} onChange={(e) => setFontFamily(e.target.value)}>{FONT_CATALOG.map(name=><option key={name}>{name}</option>)}{fontAssets.map((asset) => <option key={asset.id} value={uploadedFontFamily(asset)}>{asset.file.name}</option>)}</select>
             <div className="asset-list">{fontAssets.map((asset) => <div className="asset-row" key={asset.id}><span className="asset-icon"><Type size={14}/></span><span className="asset-name">{asset.file.name}</span><button className="remove-button" onClick={() => removeAsset(asset.id)}><X size={14}/></button></div>)}</div>
@@ -727,7 +727,7 @@ function App() {
               <div className="template-preview template-preview-aurora"><span className="template-kicker">AURORA PULSE · LYRIC FILM</span><b>FEEL<br/>THE<br/>WORDS</b><span className="template-preview-line">Every line gets its own motion.</span><span className="kinetic-preview-side">TYPE / LIGHT / RHYTHM</span></div>
               <div className="template-card-copy"><div className="template-card-title"><b>Aurora Pulse</b><span className="template-tag">16:9 · Lyric Film</span></div>
                 <p>A lyric-first cinematic design. Every timed line gets its own font, entrance animation, text effect and layout treatment.</p>
-                <ul><li>13 animation choices rotated across lyric lines</li><li>11 text effects and 11 layout treatments available in the style rotation</li><li>10 curated font families, with all 20 fonts still available in the inspector</li><li>Per-line colour, size, opacity, outline, shadow, spacing and animation timing</li><li>16:9 landscape composition; uploaded images remain optional</li></ul>
+                <ul><li>50 lyric animations, 50 text effects and 90 layout presets</li><li>120 font choices including Tamil typography and custom font uploads</li><li>Per-line colour, size, opacity, outline, shadow, spacing and animation timing</li><li>16:9 landscape composition; uploaded images remain optional</li></ul>
                 <button className="wide-button" onClick={applyTemplate}>{activeTemplate === "aurora-pulse" ? "Re-apply Aurora Pulse" : "Apply Aurora Pulse"}</button>
               </div>
             </article>
