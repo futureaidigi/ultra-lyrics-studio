@@ -397,9 +397,9 @@ function App() {
     const source = parsedCues.length ? parsedCues : manualCues;
     const next = source.map((cue, cueIndex) => ({...cue, end: cue.end ?? source[cueIndex + 1]?.time ?? duration ?? cue.time + 3}));
     if (!next[index]) return;
-    if (field === "time") next[index].time = Math.max(0, Math.min(value, next[index].end ?? value + 0.05));
+    if (field === "time") next[index].time = Math.max(0, Math.min(value, (next[index].end ?? value + 0.05) - 0.05));
     else next[index].end = Math.max(next[index].time + 0.05, value);
-    if (parsedCues.length) setLyrics(source.map(cue => cue.text).join("\\n"));
+    if (parsedCues.length) setLyrics(source.map(cue => cue.text).join("\n"));
     setManualCues(next); setSyncIndex(next.length); setNotice("Lyric cue timing updated. Preview and export use the edited timing.");
   };
   const clearSync = () => { setManualCues([]); setSyncIndex(0); setNotice("Manual lyric timing cleared."); };
