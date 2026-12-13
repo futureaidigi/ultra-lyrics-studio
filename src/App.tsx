@@ -87,6 +87,7 @@ function App() {
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [mode, setMode] = useState<"simple" | "advanced">("simple");
+  const [mobileWorkspace, setMobileWorkspace] = useState<"editor" | "inspector">("editor");
   const [manualCues, setManualCues] = useState<LyricCue[]>([]);
   const [syncIndex, setSyncIndex] = useState(0);
   const [notice, setNotice] = useState("Ready. Import a song and timed lyrics to start.");
@@ -373,6 +374,7 @@ function App() {
         <a className="brand" href="#"><span className="brand-mark"><WandSparkles size={18}/></span><span>ULTRA <b>LYRICS</b><small>STUDIO</small></span></a>
         <div className="topbar-center"><span className="status-dot"/> Untitled project <ChevronDown size={14}/><span className="saved-label">Local project</span></div>
         <div className="top-actions">
+          <div className="mobile-workspace-switch"><button className={mobileWorkspace === "editor" ? "active" : ""} onClick={() => setMobileWorkspace("editor")}>Editor</button><button className={mobileWorkspace === "inspector" ? "active" : ""} onClick={() => setMobileWorkspace("inspector")}>Inspector</button></div>
           <div className="mode-switch"><button className={mode === "simple" ? "active" : ""} onClick={() => setMode("simple")}>Simple</button><button className={mode === "advanced" ? "active" : ""} onClick={() => setMode("advanced")}>Advanced</button></div>
           <button className="export-button" onClick={() => setExportOpen(true)}><Download size={15}/> Export</button>
         </div>
@@ -401,7 +403,7 @@ function App() {
           </div>
         </section>
 
-        <aside className="left-panel">
+        <aside className={"left-panel " + (mobileWorkspace === "editor" ? "" : "mobile-hidden")}>
           <div className="panel-heading"><div><span className="eyebrow">PROJECT WORKSPACE</span><h2>Editor</h2></div><button className="icon-button" title="Project folder"><FolderOpen size={16}/></button></div>
           <nav className="side-tabs">
             <button className={activeTab === "media" ? "active" : ""} onClick={() => setActiveTab("media")}><Layers3 size={15}/> Media</button>
@@ -442,7 +444,7 @@ function App() {
           {activeTab === "effects" && <section className="panel-content"><div className="section-title"><span>PREVIEW EFFECTS</span></div><div className="effect-grid">{["Glow","Shadow","Outline","Fade"].map((effect) => <button key={effect} className="effect-chip" onClick={() => setNotice(effect + " effect controls will be added with the effect renderer.")}>{effect}</button>)}</div><p className="muted-copy">Only implemented effects will be shown as active tools. Advanced visual effects are still in development.</p></section>}
         </aside>
 
-        <aside className="right-panel">
+        <aside className={"right-panel " + (mobileWorkspace === "inspector" ? "" : "mobile-hidden")}>
           <div className="panel-heading"><div><span className="eyebrow">STYLE & OUTPUT</span><h2>Inspector</h2></div><Settings2 size={16}/></div>
           <section className="inspector-section"><div className="section-title"><span>LYRIC STYLE</span><Type size={14}/></div>
             <label className="control-label">Font family</label><select value={fontFamily} onChange={(e) => setFontFamily(e.target.value)}><option>Georgia</option><option>Arial</option><option>Impact</option><option>Trebuchet MS</option><option>Courier New</option>{fontAssets.map((asset) => <option key={asset.id} value={uploadedFontFamily(asset)}>{asset.file.name}</option>)}</select>
