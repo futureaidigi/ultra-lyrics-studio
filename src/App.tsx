@@ -321,27 +321,58 @@ function App() {
   };
   const clearSync = () => { setManualCues([]); setSyncIndex(0); setNotice("Manual lyric timing cleared."); };
   const applyTemplate = () => {
-    const stills = assets.filter((asset) => asset.kind === "image");
-    if (!selectedAudio) { setNotice("Upload and select your song first, then apply Kinetic Story."); return; }
-    if (!stills.length) { setNotice("Upload at least one image before applying Kinetic Story."); return; }
+    if (!selectedAudio) { setNotice("Upload and select your song first, then apply Aurora Pulse."); return; }
     const songLength = duration || selectedAudio.file.size / 16000;
-    const perImage = Math.max(4, Math.min(8, Math.round((songLength / stills.length / 4) * 10) / 10));
-    setImageDurations(Object.fromEntries(stills.map((asset) => [asset.id, perImage])));
-    setAspectRatio("16:9"); setSelectedAsset(stills[0].id);
-    setFontFamily("Trebuchet MS"); setFontSize(54); setTextColor("#fff4e8");
-    setLyricPosition({ x: 50, y: 57 }); setLyricAnimation("kinetic-words"); setImageEffect("vignette");
-    setActiveTemplate("kinetic-story");
-    if (!parsedCues.length && plainLines.length) {
-      const interval = songLength / plainLines.length;
-      setManualCues(plainLines.map((text,index)=>({time:index*interval,end:(index+1)*interval,text})));
+    const stills = assets.filter((asset) => asset.kind === "image");
+    if (stills.length) {
+      const perImage = Math.max(4, Math.min(8, Math.round((songLength / stills.length / 4) * 10) / 10));
+      setImageDurations(Object.fromEntries(stills.map((asset) => [asset.id, perImage])));
+      setSelectedAsset(stills[0].id);
     }
-    setNotice("Kinetic Story applied: 16:9 editorial lyric layout, staggered word reveals, bold/script typography and cinematic image effects.");
+    const cues = parsedCues.length ? parsedCues : (manualCues.length ? manualCues : plainLines.map((text,index)=>({time:index*songLength/Math.max(1,plainLines.length),end:(index+1)*songLength/Math.max(1,plainLines.length),text})));
+    if (!parsedCues.length && !manualCues.length && plainLines.length) setManualCues(cues);
+    const animations: LyricAnimation[] = ["kinetic-words","wave","typewriter","blur-reveal","beat-pop","slide-up","letter","bounce","fade-up","slide-left","slide-right","slide-down","soft-glow"];
+    const effects: TextEffect[] = ["neon","gold","shadow-3d","gradient","karaoke","reflection","double-shadow","outline","soft-glow","blur-trail","none"];
+    const layouts: LyricLayout[] = ["center","highlight-bar","rounded-box","left","right","underline","bracket","circle","two-line","stack","single"];
+    const fonts = ["Trebuchet MS","Georgia","Arial","Palatino Linotype","Impact","Garamond","Century Gothic","Times New Roman","Verdana","Brush Script MT"];
+    const palette = ["#f4f7ff","#ffd978","#d8f5ff","#fff0e5","#e5dcff","#ffffff"];
+    const styles: Record<number, LineStyle> = {};
+    cues.forEach((cue,index) => {
+      styles[index] = {
+        fontFamily:fonts[index%fonts.length],
+        fontSize:index%4===1?58:index%4===2?48:54,
+        color:palette[index%palette.length],
+        animation:animations[index%animations.length],
+        effect:effects[index%effects.length],
+        layout:layouts[index%layouts.length],
+        opacity:100,
+        outline:index%3===0?4:2,
+        shadow:index%3===1?90:65,
+        letterSpacing:index%3===2?2:0,
+        lineSpacing:index%2===0?128:145,
+        animationSpeed:index%3===0?125:100,
+        animationDelay:55+(index%4)*25
+      };
+    });
+    setLineStyles(styles);
+    setAspectRatio("16:9");
+    setFontFamily("Trebuchet MS"); setFontSize(54); setTextColor("#f4f7ff");
+    setLyricPosition({ x: 50, y: 58 });
+    setLyricAnimation("kinetic-words"); setTextEffect("neon"); setLyricLayout("center");
+    setTextOpacity(100); setOutlineThickness(3); setShadowIntensity(75);
+    setLetterSpacing(1); setLineSpacing(130); setAnimationSpeed(110); setAnimationDelay(70);
+    setImageEffect("dreamy");
+    setActiveTemplate("aurora-pulse");
+    setNotice("Aurora Pulse applied: 16:9 lyric-led design with per-line font, animation, effect, layout and timing variations.");
   };
   const removeAppliedTemplate = () => {
     setActiveTemplate(null); setImageEffect("none"); setLyricAnimation("fade-up");
     setFontFamily("Georgia"); setFontSize(42); setTextColor("#ffffff");
     setLyricPosition({ x: 50, y: 78 }); setAspectRatio("16:9");
-    setNotice("Kinetic Story removed from this project. Your uploaded song, images and lyrics are kept.");
+    setLineStyles({}); setTextEffect("none"); setLyricLayout("center");
+    setTextOpacity(100); setOutlineThickness(3); setShadowIntensity(65);
+    setLetterSpacing(0); setLineSpacing(120); setAnimationSpeed(100); setAnimationDelay(70);
+    setNotice("Aurora Pulse removed. Your song, images and lyrics are kept; line-specific template styles were cleared.");
   };
   const cancelExport = () => {
     if (!exporting) return;
@@ -555,18 +586,18 @@ function App() {
             <label className="control-label">Preview font</label><select value={fontFamily} onChange={(e) => setFontFamily(e.target.value)}><option>Georgia</option><option>Palatino Linotype</option><option>Times New Roman</option><option>Trebuchet MS</option><option>Verdana</option><option>Tahoma</option><option>Arial</option><option>Impact</option><option>Courier New</option>{fontAssets.map((asset) => <option key={asset.id} value={uploadedFontFamily(asset)}>{asset.file.name}</option>)}</select>
             <div className="asset-list">{fontAssets.map((asset) => <div className="asset-row" key={asset.id}><span className="asset-icon"><Type size={14}/></span><span className="asset-name">{asset.file.name}</span><button className="remove-button" onClick={() => removeAsset(asset.id)}><X size={14}/></button></div>)}</div>
           </section>}
-          {activeTab === "templates" && <section className="panel-content"><div className="section-title"><span>VIDEO TEMPLATES</span><span className="count">1 NEW</span></div>
-            <article className={"template-card kinetic-template-card " + (activeTemplate === "kinetic-story" ? "template-active" : "")}>
-              <div className="template-preview template-preview-kinetic"><span className="template-kicker">EDITORIAL TYPE · MUSIC VISUAL</span><b>WORD<br/>IN<br/>MOTION</b><span className="template-preview-line">Feel every lyric.</span><span className="kinetic-preview-side">MUSIC / VISUAL STORY</span></div>
-              <div className="template-card-copy"><div className="template-card-title"><b>Kinetic Story</b><span className="template-tag">16:9 · Kinetic</span></div>
-                <p>Reference-inspired lyric video with bold mixed typography, staggered word entrances and cinematic image treatments.</p>
-                <ul><li>Lyrics reveal word-by-word with pop, rotation and slide motion</li><li>Alternating bold sans-serif and italic display words</li><li>Images change every 4–8 seconds with slow zoom and vignette</li><li>Uses your uploaded MP3, images and timed lyrics</li></ul>
-                <button className="wide-button" onClick={applyTemplate}>{activeTemplate === "kinetic-story" ? "Re-apply Kinetic Story" : "Apply Kinetic Story"}</button>
+          {activeTab === "templates" && <section className="panel-content"><div className="section-title"><span>LYRICS TEMPLATES</span><span className="count">1 NEW</span></div>
+            <article className={"template-card kinetic-template-card aurora-template-card " + (activeTemplate === "aurora-pulse" ? "template-active" : "")}>
+              <div className="template-preview template-preview-aurora"><span className="template-kicker">AURORA PULSE · LYRIC FILM</span><b>FEEL<br/>THE<br/>WORDS</b><span className="template-preview-line">Every line gets its own motion.</span><span className="kinetic-preview-side">TYPE / LIGHT / RHYTHM</span></div>
+              <div className="template-card-copy"><div className="template-card-title"><b>Aurora Pulse</b><span className="template-tag">16:9 · Lyric Film</span></div>
+                <p>A lyric-first cinematic design. Every timed line gets its own font, entrance animation, text effect and layout treatment.</p>
+                <ul><li>13 animation styles rotated across lyric lines</li><li>11 text effects and 11 layout treatments used across the song</li><li>10 curated font families, with all 20 fonts still available in the inspector</li><li>Per-line colour, size, opacity, outline, shadow, spacing and animation timing</li><li>16:9 landscape composition; uploaded images remain optional</li></ul>
+                <button className="wide-button" onClick={applyTemplate}>{activeTemplate === "aurora-pulse" ? "Re-apply Aurora Pulse" : "Apply Aurora Pulse"}</button>
               </div>
             </article>
             {activeTemplate && <button className="remove-template-button" onClick={removeAppliedTemplate}><X size={13}/> Remove applied template</button>}
-            <p className="muted-copy">Previous templates (Cinematic Romance and Golden Hour Romance) have been removed from the template gallery. Your uploads and lyrics remain unchanged when removing this template.</p>
-          </section>}
+            <p className="muted-copy">Upload a song and timed lyrics, then apply the template. Each lyric line can still be customised separately in the Inspector. Removing it keeps your media and lyrics.</p>
+          </section>}}
           {activeTab === "effects" && <section className="panel-content"><div className="section-title"><span>PREVIEW EFFECTS</span></div><div className="effect-grid">{["Glow","Shadow","Outline","Fade"].map((effect) => <button key={effect} className="effect-chip" onClick={() => setNotice(effect + " effect controls will be added with the effect renderer.")}>{effect}</button>)}</div><p className="muted-copy">Only implemented effects will be shown as active tools. Advanced visual effects are still in development.</p></section>}
         </aside>
 
