@@ -393,6 +393,15 @@ function App() {
     setSyncIndex((i) => i + 1);
     setNotice("Synced line " + (syncIndex + 1) + " at " + timeLabel(syncTime) + (syncTime !== currentTime ? " (nearest beat)." : "."));
   };
+  const editCueTiming = (index: number, field: "time" | "end", value: number) => {
+    const source = parsedCues.length ? parsedCues : manualCues;
+    const next = source.map((cue, cueIndex) => ({...cue, end: cue.end ?? source[cueIndex + 1]?.time ?? duration ?? cue.time + 3}));
+    if (!next[index]) return;
+    if (field === "time") next[index].time = Math.max(0, Math.min(value, next[index].end ?? value + 0.05));
+    else next[index].end = Math.max(next[index].time + 0.05, value);
+    if (parsedCues.length) setLyrics(source.map(cue => cue.text).join("\\n"));
+    setManualCues(next); setSyncIndex(next.length); setNotice("Lyric cue timing updated. Preview and export use the edited timing.");
+  };
   const clearSync = () => { setManualCues([]); setSyncIndex(0); setNotice("Manual lyric timing cleared."); };
   const autoTimeLyrics = () => {
     if (parsedCues.length) { setNotice("LRC/SRT timestamps already exist. Remove or edit source timestamps before auto timing."); return; }
@@ -661,6 +670,7 @@ function App() {
             <textarea className="lyrics-input" value={lyrics} onChange={(e) => {setLyrics(e.target.value);setManualCues([]);setSyncIndex(0);}} placeholder="One lyric line per row. Import LRC/SRT for automatic timing."/>
             <div className="sync-panel"><div><b>{parsedCues.length ? parsedCues.length + " timestamped cues detected" : manualCues.length + " lines synced manually"}</b><small>{parsedCues.length ? "Timestamps are hidden in the preview." : "Play the song and tap Sync at the start of each line."}</small></div><button className="sync-button" onClick={tapSync}>TAP TO SYNC</button></div>
             <div className="lyric-timing-tools"><button className="text-button" onClick={autoTimeLyrics}>Auto-time all lines</button><label className="beat-snap-toggle"><input type="checkbox" checked={snapToBeat} onChange={e=>setSnapToBeat(e.target.checked)}/> Snap manual sync to nearest beat peak ({beatMarkers.length})</label></div>
+            {(parsedCues.length ? parsedCues : manualCues).map((cue,index)=><div className="cue-time-row" key={"cue-time-"+index}><span className="cue-time-text">{index+1}. {cue.text}</span><label>Start<input type="number" min="0" step="0.05" value={cue.time.toFixed(2)} onChange={e=>editCueTiming(index,"time",Number(e.target.value))}/></label><label>End<input type="number" min="0" step="0.05" value={(cue.end ?? (parsedCues[index+1]?.time ?? duration ?? cue.time+3)).toFixed(2)} onChange={e=>editCueTiming(index,"end",Number(e.target.value))}/></label></div>)}
             <button className="text-button" onClick={clearSync}>Clear manual timing</button>
           </section>}
           {activeTab === "fonts" && <section className="panel-content">
