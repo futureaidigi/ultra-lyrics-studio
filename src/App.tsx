@@ -117,6 +117,9 @@ function App() {
   const [mobileWorkspace, setMobileWorkspace] = useState<"editor" | "inspector">("editor");
   const [manualCues, setManualCues] = useState<LyricCue[]>([]);
   const [syncIndex, setSyncIndex] = useState(0);
+  const [waveformBars, setWaveformBars] = useState<number[]>([]);
+  const [beatMarkers, setBeatMarkers] = useState<number[]>([]);
+  const [snapToBeat, setSnapToBeat] = useState(true);
   const [notice, setNotice] = useState("Ready. Import a song and timed lyrics to start.");
   const audioRef = useRef<HTMLAudioElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -248,6 +251,39 @@ function App() {
     };
   }, [fontKey]);
   useEffect(() => {
+    let cancelled = false;
+    if (!selectedAudio) { setWaveformBars([]); setBeatMarkers([]); return; }
+    const context = new AudioContext();
+    selectedAudio.file.arrayBuffer()
+      .then(data => context.decodeAudioData(data))
+      .then(buffer => {
+        if (cancelled) return;
+        const channel = buffer.getChannelData(0);
+        const bucket = Math.max(1, Math.floor(channel.length / 220));
+        const bars: number[] = [];
+        for (let start = 0; start < channel.length; start += bucket) {
+          let energy = 0; const end = Math.min(channel.length, start + bucket);
+          for (let i = start; i < end; i++) energy += channel[i] * channel[i];
+          bars.push(Math.sqrt(energy / Math.max(1, end - start)));
+        }
+        const peak = Math.max(0.001, ...bars);
+        const normalized = bars.map(value => value / peak);
+        const mean = normalized.reduce((sum, value) => sum + value, 0) / Math.max(1, normalized.length);
+        const markers: number[] = [];
+        normalized.forEach((value, index) => {
+          if (index > 1 && index < normalized.length - 1 && value > Math.max(0.48, mean * 1.65) && value >= normalized[index - 1] && value > normalized[index + 1]) {
+            const time = index * buffer.duration / normalized.length;
+            if (!markers.length || time - markers[markers.length - 1] > 0.22) markers.push(time);
+          }
+        });
+        setWaveformBars(normalized);
+        setBeatMarkers(markers);
+      })
+      .catch(() => { if (!cancelled) { setWaveformBars([]); setBeatMarkers([]); setNotice("Audio waveform unavailable for this file format. Manual lyric sync is still available."); } })
+      .finally(() => { context.close().catch(() => undefined); });
+    return () => { cancelled = true; };
+  }, [selectedAudio?.id]);
+  useEffect(() => {
     if (fontFamily.startsWith("Uploaded_") && !fontAssets.some((asset) => uploadedFontFamily(asset) === fontFamily)) {
       setFontFamily("Georgia");
     }
@@ -351,12 +387,20 @@ function App() {
       setNotice("No more lyric lines to sync. Add or edit lyrics first.");
       return;
     }
-    const next = [...manualCues, { time: currentTime, text: line }].sort((a, b) => a.time - b.time);
+    const syncTime = snapToBeat && beatMarkers.length ? beatMarkers.reduce((best, marker) => Math.abs(marker-currentTime) < Math.abs(best-currentTime) ? marker : best, beatMarkers[0]) : currentTime;
+    const next = [...manualCues, { time: syncTime, text: line }].sort((a, b) => a.time - b.time);
     setManualCues(next);
     setSyncIndex((i) => i + 1);
-    setNotice("Synced line " + (syncIndex + 1) + " at " + timeLabel(currentTime) + ".");
+    setNotice("Synced line " + (syncIndex + 1) + " at " + timeLabel(syncTime) + (syncTime !== currentTime ? " (nearest beat)." : "."));
   };
   const clearSync = () => { setManualCues([]); setSyncIndex(0); setNotice("Manual lyric timing cleared."); };
+  const autoTimeLyrics = () => {
+    if (parsedCues.length) { setNotice("LRC/SRT timestamps already exist. Remove or edit source timestamps before auto timing."); return; }
+    if (!plainLines.length || !duration) { setNotice("Upload and load a song, then add lyric lines before auto timing."); return; }
+    const count = plainLines.length;
+    const generated = plainLines.map((text, index) => ({time: duration * index / count, end: duration * (index + 1) / count, text}));
+    setManualCues(generated); setSyncIndex(count); setNotice("Auto timing created for " + count + " lines across the song. Review and fine-tune the cue points.");
+  };
   const applyTemplate = () => {
     if (!selectedAudio) { setNotice("Upload and select your song first, then apply Aurora Pulse."); return; }
     if (!parsedCues.length && !manualCues.length && !plainLines.length) { setNotice("Add your lyrics first, then apply Aurora Pulse."); return; }
@@ -581,7 +625,7 @@ function App() {
               {i === 0 && imageAssets.length > 0 ? imageAssets.map((a) => <button className="clip image-clip" key={a.id} style={{minWidth:Math.max(90,(imageDurations[a.id]??5)*18)+"px"}} onClick={() => setSelectedAsset(a.id)}>{a.file.name} · {imageDurations[a.id]??5}s</button>) :
                i === 1 && cues.length > 0 ? cues.map((cue, index) => <button className="clip lyric-clip" key={index} title={cue.text} onClick={() => seek(cue.time)}>{timeLabel(cue.time)} · {cue.text}</button>) :
                i === 1 && lineCount ? <span className="lane-placeholder">{lineCount} untimed lines · play song and tap sync</span> :
-               i === 2 && selectedAudio ? <span className="clip audio-clip">{selectedAudio.file.name}</span> :
+               i === 2 && selectedAudio ? <div className="waveform-track" title="Decoded audio waveform with estimated beat peaks"><span className="waveform-name">{selectedAudio.file.name}</span><div className="waveform-bars">{waveformBars.map((height,index)=><i key={index} style={{height:Math.max(3,height*28)+"px"}}/>)}{beatMarkers.map((time,index)=><i className="beat-marker" key={"beat"+index} style={{left:(duration ? time/duration*100 : 0)+"%"}} title={"Beat peak "+timeLabel(time)}/>)}</div></div> :
                <span className="lane-placeholder">Add {track.toLowerCase()}</span>}
             </div></div>)}
           </div>
@@ -616,12 +660,13 @@ function App() {
             <div className="inline-actions"><label className="small-upload"><Upload size={14}/> Import LRC / SRT / TXT<input type="file" accept=".lrc,.srt,.txt" onChange={(e) => addFiles(e.target.files, "subtitle")}/></label><button className="text-button" onClick={() => {setLyrics("");setManualCues([]);setSyncIndex(0);}}>Clear</button></div>
             <textarea className="lyrics-input" value={lyrics} onChange={(e) => {setLyrics(e.target.value);setManualCues([]);setSyncIndex(0);}} placeholder="One lyric line per row. Import LRC/SRT for automatic timing."/>
             <div className="sync-panel"><div><b>{parsedCues.length ? parsedCues.length + " timestamped cues detected" : manualCues.length + " lines synced manually"}</b><small>{parsedCues.length ? "Timestamps are hidden in the preview." : "Play the song and tap Sync at the start of each line."}</small></div><button className="sync-button" onClick={tapSync}>TAP TO SYNC</button></div>
+            <div className="lyric-timing-tools"><button className="text-button" onClick={autoTimeLyrics}>Auto-time all lines</button><label className="beat-snap-toggle"><input type="checkbox" checked={snapToBeat} onChange={e=>setSnapToBeat(e.target.checked)}/> Snap manual sync to nearest beat peak ({beatMarkers.length})</label></div>
             <button className="text-button" onClick={clearSync}>Clear manual timing</button>
           </section>}
           {activeTab === "fonts" && <section className="panel-content">
             <div className="section-title"><span>FONT LIBRARY</span><span className="count">{fontAssets.length} custom</span></div>
             <label className="upload-tile font-upload"><Type size={18}/><b>Import font files</b><small>TTF / OTF / WOFF / WOFF2<input type="file" accept=".ttf,.otf,.woff,.woff2" multiple onChange={(e) => addFiles(e.target.files, "font")}/></small></label>
-            <label className="control-label">Preview font</label><select value={fontFamily} onChange={(e) => setFontFamily(e.target.value)}><option>Georgia</option><option>Palatino Linotype</option><option>Times New Roman</option><option>Trebuchet MS</option><option>Verdana</option><option>Tahoma</option><option>Arial</option><option>Impact</option><option>Courier New</option>{fontAssets.map((asset) => <option key={asset.id} value={uploadedFontFamily(asset)}>{asset.file.name}</option>)}</select>
+            <label className="control-label">Preview font</label><select value={fontFamily} onChange={(e) => setFontFamily(e.target.value)}><option>Georgia</option><option>Palatino Linotype</option><option>Times New Roman</option><option>Trebuchet MS</option><option>Verdana</option><option>Tahoma</option><option>Arial</option><option>Impact</option><option>Courier New</option>["Noto Sans Tamil","Noto Serif Tamil","Latha","Vijaya","Nirmala UI","Tamil Sangam MN","Catamaran","Mukta Malar","Hind Madurai","Arima Madurai","Baloo Thambi 2","Tiro Tamil","Kavivanar","Pavanam","Meera Inimai"].map(name=><option key={name}>{name}</option>)}{fontAssets.map((asset) => <option key={asset.id} value={uploadedFontFamily(asset)}>{asset.file.name}</option>)}</select>
             <div className="asset-list">{fontAssets.map((asset) => <div className="asset-row" key={asset.id}><span className="asset-icon"><Type size={14}/></span><span className="asset-name">{asset.file.name}</span><button className="remove-button" onClick={() => removeAsset(asset.id)}><X size={14}/></button></div>)}</div>
           </section>}
           {activeTab === "templates" && <section className="panel-content"><div className="section-title"><span>LYRICS TEMPLATES</span><span className="count">1 NEW</span></div>
@@ -648,7 +693,7 @@ function App() {
             <div className="line-selection-list">{effectiveCues.map((cue,index)=><label key={index} className="line-selection-item"><input type="checkbox" checked={selectedLineIndices.includes(index)} onChange={e=>setSelectedLineIndices(list=>e.target.checked?[...list,index]:list.filter(i=>i!==index))}/><span>{index+1}. {cue.text}</span></label>)}</div>
             <div className="control-row"><button className="text-button" disabled={!styleUndo.length} onClick={undoStyle}>↶ Undo ({styleUndo.length})</button><button className="text-button" disabled={!styleRedo.length} onClick={redoStyle}>↷ Redo ({styleRedo.length})</button></div>
             <div className="control-row"><label className="control-label">Preview lyric layer</label><button className="text-button" onClick={()=>setLyricSelected(v=>!v)}>{lyricSelected?"Selected":"Select"}</button></div>
-            <label className="control-label">Font family · 20 built-in options</label><select value={selectedFontFamily} onChange={e=>{setFontFamily(e.target.value);updateActiveLineStyle({fontFamily:e.target.value});}}>{["Georgia","Arial","Impact","Trebuchet MS","Courier New","Palatino Linotype","Times New Roman","Verdana","Tahoma","Arial Black","Arial Narrow","Garamond","Book Antiqua","Comic Sans MS","Lucida Sans","Lucida Console","Century Gothic","Franklin Gothic Medium","Segoe UI","Brush Script MT"].map(name=><option key={name}>{name}</option>)}{fontAssets.map(asset=><option key={asset.id} value={uploadedFontFamily(asset)}>{asset.file.name}</option>)}</select>
+            <label className="control-label">Font family · 20 built-in options</label><select value={selectedFontFamily} onChange={e=>{setFontFamily(e.target.value);updateActiveLineStyle({fontFamily:e.target.value});}}>{["Georgia","Arial","Impact","Trebuchet MS","Courier New","Palatino Linotype","Times New Roman","Verdana","Tahoma","Arial Black","Arial Narrow","Garamond","Book Antiqua","Comic Sans MS","Lucida Sans","Lucida Console","Century Gothic","Franklin Gothic Medium","Segoe UI","Brush Script MT"].concat(["Noto Sans Tamil","Noto Serif Tamil","Latha","Vijaya","Nirmala UI","Tamil Sangam MN","Catamaran","Mukta Malar","Hind Madurai","Arima Madurai","Baloo Thambi 2","Tiro Tamil","Kavivanar","Pavanam","Meera Inimai"]).map(name=><option key={name}>{name}</option>)}{fontAssets.map(asset=><option key={asset.id} value={uploadedFontFamily(asset)}>{asset.file.name}</option>)}</select>
             <div className="control-row"><label className="control-label">Font size</label><b>{selectedFontSize}px</b></div><input type="range" min="16" max="140" value={selectedFontSize} onChange={e=>{const v=Number(e.target.value);setFontSize(v);updateActiveLineStyle({fontSize:v});}}/>
             <label className="control-label">Lyrics animation · 13 options</label><select value={selectedAnimation} onChange={e=>{const v=e.target.value as LyricAnimation;setLyricAnimation(v);updateActiveLineStyle({animation:v});}}>{[["fade-up","Fade in / out"],["slide-left","Slide left"],["slide-right","Slide right"],["slide-up","Slide up"],["slide-down","Slide down"],["beat-pop","Beat pop"],["bounce","Bounce"],["typewriter","Typewriter"],["letter","Letter by letter"],["wave","Wave motion"],["blur-reveal","Blur reveal"],["soft-glow","Soft glow"],["kinetic-words","Word by word"]].map(([v,l])=><option key={v} value={v}>{l}</option>)}</select>
             <label className="control-label">Text special effect · 10 options</label><select value={selectedTextEffect} onChange={e=>{const v=e.target.value as TextEffect;setTextEffect(v);updateActiveLineStyle({effect:v});}}>{[["none","None"],["neon","Neon glow"],["soft-glow","Soft glow"],["shadow-3d","3D shadow"],["double-shadow","Double shadow"],["outline","Text outline"],["gradient","Gradient text"],["gold","Gold metallic"],["reflection","Reflection"],["blur-trail","Blur trail"],["karaoke","Karaoke highlight"]].map(([v,l])=><option key={v} value={v}>{l}</option>)}</select>
