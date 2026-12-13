@@ -161,9 +161,9 @@ function App() {
         ? selectedLineIndices
         : [activeCueIndex];
     if (!targets.length || targets.some(index => index < 0)) { setNotice("Select one or more lyric lines first."); return; }
+    setStyleUndo(history => [...history.slice(-49), lineStyles]);
+    setStyleRedo([]);
     setLineStyles(previous => {
-      setStyleUndo(history => [...history.slice(-49), previous]);
-      setStyleRedo([]);
       const next = {...previous};
       targets.forEach(index => { next[index] = {...next[index], ...patch}; });
       return next;
