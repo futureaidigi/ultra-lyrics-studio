@@ -9,6 +9,7 @@ type Asset = { id: string; file: File; url: string; kind: "image" | "video" | "a
 type Tab = "media" | "lyrics" | "fonts" | "templates" | "effects";
 type LyricCue = { time: number; text: string; end?: number };
 type LyricAnimation = "fade-up" | "beat-pop" | "soft-glow" | "slide-left";
+type ImageEffect = "warm-film" | "dreamy" | "vignette" | "none";
 
 
 
@@ -85,6 +86,7 @@ function App() {
   const [lyricSelected, setLyricSelected] = useState(false);
   const [activeTemplate, setActiveTemplate] = useState<string | null>(null);
   const [lyricAnimation, setLyricAnimation] = useState<LyricAnimation>("fade-up");
+  const [imageEffect, setImageEffect] = useState<ImageEffect>("warm-film");
   const imageCacheRef = useRef<Record<string, HTMLImageElement>>({});
   const exportCanvasRef = useRef<HTMLCanvasElement>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -287,18 +289,35 @@ function App() {
     setNotice("Synced line " + (syncIndex + 1) + " at " + timeLabel(currentTime) + ".");
   };
   const clearSync = () => { setManualCues([]); setSyncIndex(0); setNotice("Manual lyric timing cleared."); };
-  const applyCinematicTemplate = () => {
+  const applyTemplate = (templateId: "cinematic-romance" | "golden-hour") => {
     const stills = assets.filter((asset) => asset.kind === "image");
-    if (!selectedAudio) { setNotice("Upload and select your MP3 first, then apply this template."); return; }
-    if (!stills.length) { setNotice("Upload at least one image before applying this template."); return; }
+    if (!selectedAudio) { setNotice("Upload and select your song first, then apply this template."); return; }
+    if (!stills.length) { setNotice("Upload at least one image before applying a template."); return; }
     const songLength = duration || selectedAudio.file.size / 16000;
-    const perImage = Math.max(5, Math.min(10, Math.round((songLength / stills.length / 3) * 10) / 10));
+    const perImage = Math.max(5, Math.min(12, Math.round((songLength / stills.length / 3) * 10) / 10));
     setImageDurations(Object.fromEntries(stills.map((asset) => [asset.id, perImage])));
-    setFontFamily("Georgia"); setFontSize(46); setTextColor("#fff4df");
-    setLyricPosition({ x: 50, y: 79 }); setLyricAnimation("fade-up"); setAspectRatio("9:16");
-    setActiveTemplate("cinematic-romance"); setSelectedAsset(stills[0].id);
-    if (!parsedCues.length && plainLines.length) { const interval = songLength / plainLines.length; setManualCues(plainLines.map((text,index)=>({time:index*interval,end:(index+1)*interval,text}))); }
-    setNotice("Cinematic Lyrics template applied. Images change every "+perImage+" seconds and repeat to fill the song; untimed lyrics are paced evenly across the track.");
+    setAspectRatio("16:9");
+    setSelectedAsset(stills[0].id);
+    if (templateId === "golden-hour") {
+      setFontFamily("Palatino Linotype"); setFontSize(50); setTextColor("#fff0ce");
+      setLyricPosition({ x: 50, y: 80 }); setLyricAnimation("soft-glow"); setImageEffect("dreamy");
+      setNotice("Golden Hour Romance applied: warm dreamy images, elegant serif lyrics and soft glowing lyric reveals.");
+    } else {
+      setFontFamily("Georgia"); setFontSize(46); setTextColor("#fff4df");
+      setLyricPosition({ x: 50, y: 79 }); setLyricAnimation("fade-up"); setImageEffect("warm-film");
+      setNotice("Cinematic Romance applied: warm film look, gentle image zoom and smooth fade-up lyrics.");
+    }
+    setActiveTemplate(templateId);
+    if (!parsedCues.length && plainLines.length) {
+      const interval = songLength / plainLines.length;
+      setManualCues(plainLines.map((text,index)=>({time:index*interval,end:(index+1)*interval,text})));
+    }
+  };
+  const removeAppliedTemplate = () => {
+    setActiveTemplate(null); setImageEffect("none"); setLyricAnimation("fade-up");
+    setFontFamily("Georgia"); setFontSize(42); setTextColor("#ffffff");
+    setLyricPosition({ x: 50, y: 78 }); setAspectRatio("16:9");
+    setNotice("Template removed. Your uploaded song, images and lyrics are kept; custom editing is available.");
   };
   const cancelExport = () => {
     if (!exporting) return;
@@ -355,7 +374,7 @@ function App() {
         const img=currentStill?imageCacheRef.current[currentStill.id]:null;
         if(img?.complete&&img.naturalWidth){const progress=Math.max(0,Math.min(1,(sequenceTime-elapsed)/currentClipLength));const z=Math.max(w/img.naturalWidth,h/img.naturalHeight)*(1+progress*0.07);const dw=img.naturalWidth*z,dh=img.naturalHeight*z;ctx.drawImage(img,(w-dw)/2,(h-dh)/2,dw,dh);}
       }
-      const cue=[...effectiveCues].reverse().find(x=>t>=x.time&&(x.end===undefined||t<=x.end));
+      if(imageEffect==="warm-film"){ctx.fillStyle="rgba(197,126,62,0.12)";ctx.fillRect(0,0,w,h);} else if(imageEffect==="dreamy"){ctx.fillStyle="rgba(255,220,170,0.12)";ctx.fillRect(0,0,w,h);const glow=ctx.createRadialGradient(w*.5,h*.35,0,w*.5,h*.35,w*.72);glow.addColorStop(0,"rgba(255,232,190,0.13)");glow.addColorStop(1,"rgba(20,12,30,0.18)");ctx.fillStyle=glow;ctx.fillRect(0,0,w,h);} else if(imageEffect==="vignette"){const vg=ctx.createRadialGradient(w*.5,h*.48,w*.12,w*.5,h*.48,w*.78);vg.addColorStop(0,"rgba(0,0,0,0)");vg.addColorStop(1,"rgba(0,0,0,0.52)");ctx.fillStyle=vg;ctx.fillRect(0,0,w,h);}\n            const cue=[...effectiveCues].reverse().find(x=>t>=x.time&&(x.end===undefined||t<=x.end));
       const lyric=cue?.text??(effectiveCues.length?"":plainLines[0]??"");
       if(lyric){
         const cueStart=cue?.time??t; const phase=Math.min(1,Math.max(0,(t-cueStart)/0.45));
@@ -426,7 +445,7 @@ function App() {
   };
   const renderPreview = () => {
     if (activePreview?.kind === "video") return <video ref={videoRef} className="preview-media" src={activePreview.url} playsInline preload="metadata" muted={Boolean(selectedAudio) || muteVideoAudio} onLoadedMetadata={(e) => { if (!selectedAudio) setDuration(e.currentTarget.duration || 0); }} onTimeUpdate={(e) => { if (!selectedAudio) setCurrentTime(e.currentTarget.currentTime); }} onPlay={() => { if (!selectedAudio) setPlaying(true); }} onPause={() => { if (!selectedAudio) setPlaying(false); }} onEnded={() => { if (selectedAudio) audioRef.current?.pause(); setPlaying(false); }} onError={() => { setPlaying(false); setNotice("MP4 decode failed in Chrome. Try MP4 with H.264 video and AAC audio."); }} />;
-    if (activePreview?.kind === "image") return <img key={activeTemplate ? activePreview.id : undefined} className={"preview-media " + (activeTemplate ? "template-image" : "")} src={activePreview.url} alt={activePreview.file.name} />;
+    if (activePreview?.kind === "image") return <img key={activeTemplate ? activePreview.id : undefined} className={"preview-media " + (activeTemplate ? "template-image template-image-" + imageEffect : "")} style={{filter:imageEffect==="warm-film"?"sepia(.16) saturate(1.12) brightness(1.04)":imageEffect==="dreamy"?"saturate(1.16) brightness(1.08)":imageEffect==="vignette"?"contrast(1.08) brightness(.92)":"none"}} src={activePreview.url} alt={activePreview.file.name} />;
     return <div className="preview-placeholder"><div className="preview-orb"><AudioLines size={30}/></div><span>YOUR CANVAS</span><small>Upload images or video to preview your scene</small></div>;
   };
 
@@ -499,10 +518,14 @@ function App() {
           {activeTab === "fonts" && <section className="panel-content">
             <div className="section-title"><span>FONT LIBRARY</span><span className="count">{fontAssets.length} custom</span></div>
             <label className="upload-tile font-upload"><Type size={18}/><b>Import font files</b><small>TTF / OTF / WOFF / WOFF2<input type="file" accept=".ttf,.otf,.woff,.woff2" multiple onChange={(e) => addFiles(e.target.files, "font")}/></small></label>
-            <label className="control-label">Preview font</label><select value={fontFamily} onChange={(e) => setFontFamily(e.target.value)}><option>Georgia</option><option>Arial</option><option>Impact</option><option>Trebuchet MS</option><option>Courier New</option>{fontAssets.map((asset) => <option key={asset.id} value={uploadedFontFamily(asset)}>{asset.file.name}</option>)}</select>
+            <label className="control-label">Preview font</label><select value={fontFamily} onChange={(e) => setFontFamily(e.target.value)}><option>Georgia</option><option>Palatino Linotype</option><option>Times New Roman</option><option>Trebuchet MS</option><option>Verdana</option><option>Tahoma</option><option>Arial</option><option>Impact</option><option>Courier New</option>{fontAssets.map((asset) => <option key={asset.id} value={uploadedFontFamily(asset)}>{asset.file.name}</option>)}</select>
             <div className="asset-list">{fontAssets.map((asset) => <div className="asset-row" key={asset.id}><span className="asset-icon"><Type size={14}/></span><span className="asset-name">{asset.file.name}</span><button className="remove-button" onClick={() => removeAsset(asset.id)}><X size={14}/></button></div>)}</div>
           </section>}
-          {activeTab === "templates" && <section className="panel-content"><div className="section-title"><span>VIDEO TEMPLATES</span><span className="count">1 READY</span></div><article className={"template-card " + (activeTemplate === "cinematic-romance" ? "template-active" : "")}><div className="template-preview"><span className="template-kicker">LYRICS FILM</span><b>♪</b><span className="template-preview-line">Your song. Your story.</span></div><div className="template-card-copy"><div className="template-card-title"><b>Cinematic Lyrics</b><span className="template-tag">9:16 · Music</span></div><p>Slow image cuts, warm typography and smooth lyric reveals. Uses your uploaded MP3, images and timed lyrics.</p><ul><li>Images: evenly divided across song duration</li><li>Lyrics: follow LRC / SRT or manual sync</li><li>Animation: soft fade-up on each lyric line</li></ul><button className="wide-button" onClick={applyCinematicTemplate}>{activeTemplate === "cinematic-romance" ? "Re-apply template" : "Apply template"}</button></div></article><p className="muted-copy">After applying, edit each image clip duration in Media and adjust lyric font, position and animation in Inspector. Export uses the same image sequence and lyric animation.</p></section>}
+          {activeTab === "templates" && <section className="panel-content"><div className="section-title"><span>VIDEO TEMPLATES</span><span className="count">2 READY</span></div>
+            <article className={"template-card " + (activeTemplate === "cinematic-romance" ? "template-active" : "")}><div className="template-preview template-preview-cinema"><span className="template-kicker">CINEMATIC FILM</span><b>✦</b><span className="template-preview-line">Every frame, a memory.</span></div><div className="template-card-copy"><div className="template-card-title"><b>Cinematic Romance</b><span className="template-tag">16:9 · Warm film</span></div><p>Soft warm colour grade, slow Ken Burns zoom and elegant fade-up lyrics.</p><ul><li>Georgia serif typography</li><li>Images change every 5–12 seconds and loop</li><li>Lyrics follow LRC/SRT or even pacing</li></ul><button className="wide-button" onClick={()=>applyTemplate("cinematic-romance")}>{activeTemplate === "cinematic-romance" ? "Re-apply template" : "Apply template"}</button></div></article>
+            <article className={"template-card " + (activeTemplate === "golden-hour" ? "template-active" : "")}><div className="template-preview template-preview-golden"><span className="template-kicker">GOLDEN HOUR</span><b>♡</b><span className="template-preview-line">Stay in this moment.</span></div><div className="template-card-copy"><div className="template-card-title"><b>Golden Hour Romance</b><span className="template-tag">16:9 · Dreamy</span></div><p>Dreamy glow, warm light, gentle image motion and glowing lyric reveals for romantic songs.</p><ul><li>Palatino elegant serif typography</li><li>Soft-glow lyrics with smooth entrance</li><li>Warm dreamy image treatment</li></ul><button className="wide-button" onClick={()=>applyTemplate("golden-hour")}>{activeTemplate === "golden-hour" ? "Re-apply template" : "Apply template"}</button></div></article>
+            {activeTemplate && <button className="remove-template-button" onClick={removeAppliedTemplate}> <X size={13}/> Remove applied template</button>}
+            <p className="muted-copy">Both templates use the MP3, images and lyrics already uploaded. Change individual image durations in Media; customize font, animation and colour in Inspector. 16:9 is the default landscape output.</p></section>}}
           {activeTab === "effects" && <section className="panel-content"><div className="section-title"><span>PREVIEW EFFECTS</span></div><div className="effect-grid">{["Glow","Shadow","Outline","Fade"].map((effect) => <button key={effect} className="effect-chip" onClick={() => setNotice(effect + " effect controls will be added with the effect renderer.")}>{effect}</button>)}</div><p className="muted-copy">Only implemented effects will be shown as active tools. Advanced visual effects are still in development.</p></section>}
         </aside>
 
@@ -510,7 +533,7 @@ function App() {
           <div className="panel-heading"><div><span className="eyebrow">STYLE & OUTPUT</span><h2>Inspector</h2></div><Settings2 size={16}/></div>
           <section className="inspector-section"><div className="section-title"><span>LYRIC STYLE</span><Type size={14}/></div><div className="control-row"><label className="control-label">Preview lyric layer</label><button className="text-button" onClick={()=>setLyricSelected(v=>!v)}>{lyricSelected?"Selected":"Select"}</button></div><div className="control-row"><label className="control-label">Lyric height / size</label><b>{fontSize}px</b></div><input type="range" min="16" max="140" value={fontSize} onChange={e=>setFontSize(Number(e.target.value))}/><div className="control-row"><label className="control-label">Vertical position</label><b>{Math.round(lyricPosition.y)}%</b></div><input type="range" min="5" max="95" value={lyricPosition.y} onChange={e=>setLyricPosition(v=>({...v,y:Number(e.target.value)}))}/>
             <label className="control-label">Lyrics animation</label><select value={lyricAnimation} onChange={e=>setLyricAnimation(e.target.value as LyricAnimation)}><option value="fade-up">Soft fade up</option><option value="beat-pop">Beat pop</option><option value="soft-glow">Soft glow</option><option value="slide-left">Slide from left</option></select>
-            <label className="control-label">Font family</label><select value={fontFamily} onChange={(e) => setFontFamily(e.target.value)}><option>Georgia</option><option>Arial</option><option>Impact</option><option>Trebuchet MS</option><option>Courier New</option>{fontAssets.map((asset) => <option key={asset.id} value={uploadedFontFamily(asset)}>{asset.file.name}</option>)}</select>
+            <label className="control-label">Image special effect</label><select value={imageEffect} onChange={e=>setImageEffect(e.target.value as ImageEffect)}><option value="warm-film">Warm film</option><option value="dreamy">Dreamy glow</option><option value="vignette">Cinematic vignette</option><option value="none">No effect</option></select>\n            <label className="control-label">Font family</label><select value={fontFamily} onChange={(e) => setFontFamily(e.target.value)}><option>Georgia</option><option>Arial</option><option>Impact</option><option>Trebuchet MS</option><option>Courier New</option>{fontAssets.map((asset) => <option key={asset.id} value={uploadedFontFamily(asset)}>{asset.file.name}</option>)}</select>
             <div className="control-row"><label className="control-label">Font size</label><b>{fontSize}px</b></div><input type="range" min="16" max="100" value={fontSize} onChange={(e) => setFontSize(Number(e.target.value))}/>
             <div className="control-row"><label className="control-label">Text color</label><input className="color-input" type="color" value={textColor} onChange={(e) => setTextColor(e.target.value)}/></div>
           </section>
