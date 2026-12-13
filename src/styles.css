@@ -219,3 +219,28 @@ body{overflow-x:hidden}
 .image-duration-control small{display:block;color:#a99aff;font-size:9px;margin-bottom:3px}
 .image-duration-control input{display:block;width:100%;height:12px;accent-color:#9b88ff}
 .image-clip{background:#51442b;border-color:#e5b75d;color:#ffe6b1}
+
+
+/* Cinematic Lyrics reusable template */
+.template-card{overflow:hidden;border:1px solid #3d3652;border-radius:12px;background:linear-gradient(145deg,#191a29,#111722);margin:12px 0;box-shadow:0 12px 30px #0004}
+.template-card.template-active{border-color:#d5a85c;box-shadow:0 0 0 1px #d5a85c44,0 12px 30px #0005}
+.template-preview{height:160px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;position:relative;overflow:hidden;background:radial-gradient(circle at 70% 20%,#f4ca8c55,transparent 35%),linear-gradient(135deg,#51402f,#1c2430 55%,#5c4935);color:#fff3df}
+.template-preview:before,.template-preview:after{content:"";position:absolute;border:1px solid #f4d7a555;border-radius:50%;width:190px;height:190px}
+.template-preview:after{width:260px;height:260px}
+.template-preview b{font:56px Georgia,serif;color:#ffe1a7;text-shadow:0 4px 22px #ffc76d77}
+.template-kicker,.template-preview-line{z-index:1;font:10px 'DM Mono',monospace;letter-spacing:2px;text-transform:uppercase;color:#f4d9ae}
+.template-preview-line{font:italic 18px Georgia,serif;letter-spacing:0;text-transform:none}
+.template-card-copy{padding:13px}
+.template-card-title{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#f4ead9;font-size:13px}
+.template-tag{border:1px solid #66543d;border-radius:20px;padding:4px 7px;color:#e8c995;font:9px 'DM Mono',monospace}
+.template-card-copy p,.template-card-copy li{color:#aeb4c4;font-size:10px;line-height:1.55}
+.template-card-copy ul{padding-left:17px;margin:8px 0 12px}
+.template-card-copy .wide-button{width:100%;border:0;border-radius:7px;padding:10px;background:linear-gradient(90deg,#9b7042,#c49a62);color:#170f08;font-weight:700;font-size:11px}
+.lyric-anim-fade-up{animation:lyricFadeUp .48s ease-out both}
+.lyric-anim-beat-pop{animation:lyricBeatPop .38s cubic-bezier(.2,.8,.2,1) both}
+.lyric-anim-slide-left{animation:lyricSlideLeft .42s ease-out both}
+.lyric-anim-soft-glow{text-shadow:0 0 12px currentColor,0 2px 14px #f3c77888;animation:lyricGlow 2s ease-in-out infinite alternate}
+@keyframes lyricFadeUp{from{opacity:0;translate:0 16px}to{opacity:1;translate:0 0}}
+@keyframes lyricBeatPop{from{opacity:0;scale:.84}to{opacity:1;scale:1}}
+@keyframes lyricSlideLeft{from{opacity:0;translate:22px 0}to{opacity:1;translate:0 0}}
+@keyframes lyricGlow{from{text-shadow:0 0 5px currentColor}to{text-shadow:0 0 18px currentColor,0 0 30px #f4c87888}}
