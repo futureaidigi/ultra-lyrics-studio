@@ -118,6 +118,8 @@ function App() {
   const [lyricPosition, setLyricPosition] = useState({ x: 50, y: 78 });
   const [lyricSelected, setLyricSelected] = useState(false);
   const [activeTemplate, setActiveTemplate] = useState<string | null>(null);
+  const [removedTemplates,setRemovedTemplates]=useState<string[]>(()=>{try{return JSON.parse(localStorage.getItem("uls-removed-templates")||"[]")}catch{return[]}});
+  const [customTemplates,setCustomTemplates]=useState<Array<{id:string;name:string;style:LineStyle;background?:string;imageEffect?:ImageEffect;aspectRatio?:"16:9"|"9:16"}>>(()=>{try{return JSON.parse(localStorage.getItem("uls-custom-templates")||"[]")}catch{return[]}});
   const [lyricAnimation, setLyricAnimation] = useState<LyricAnimation>("fade-medium");
   const [imageEffect, setImageEffect] = useState<ImageEffect>("warm-film");
   const [selectedBackground, setSelectedBackground] = useState("cinematic-0");
@@ -242,6 +244,8 @@ function App() {
   const updateLyricLayer = (id:string,patch:Partial<LyricLayer>) => setLyricLayers(current=>current.map(layer=>layer.id===id?{...layer,...patch}:layer));
   const removeLyricLayer = (id:string) => setLyricLayers(current=>current.filter(layer=>layer.id!==id));
   const lineCount = plainLines.length;
+  useEffect(()=>{localStorage.setItem("uls-removed-templates",JSON.stringify(removedTemplates));},[removedTemplates]);
+  useEffect(()=>{localStorage.setItem("uls-custom-templates",JSON.stringify(customTemplates));},[customTemplates]);
 
   useEffect(() => {
     if (!playing || !imageAssets.length || activePreview?.kind === "video") return;
@@ -724,6 +728,10 @@ function App() {
     setActiveTab("templates");
     setNotice("Core Motion applied. It uses the original 10 animation, effect and layout families across your lyric lines. Your uploads and lyrics are preserved.");
   };
+  const permanentlyRemoveTemplate=(id:string)=>{if(!window.confirm("Permanently remove this template from this browser?"))return;setRemovedTemplates(v=>[...v,id]);if(activeTemplate===id)removeAppliedTemplate();setNotice("Template permanently removed from this browser.");};
+  const importTemplateFile=async(file?:File)=>{if(!file)return;try{if(file.size>1048576)throw new Error("Template file must be under 1 MB.");const d=JSON.parse(await file.text()),raw=d.style??d;if(typeof d.name!=="string"||!d.name.trim()||!raw||typeof raw!=="object")throw new Error("JSON needs a name and style object.");const aa=new Set(ANIMATION_CATALOG.map(x=>x.value)),ee=new Set(EFFECT_CATALOG.map(x=>x.value)),ll=new Set(LAYOUT_CATALOG.map(x=>x.value));const style:LineStyle={fontFamily:typeof raw.fontFamily==="string"?raw.fontFamily:"Georgia",fontSize:Math.max(16,Math.min(140,Number(raw.fontSize)||42)),color:/^#[0-9a-f]{6}$/i.test(raw.color)?raw.color:"#ffffff",animation:aa.has(raw.animation)?raw.animation:"fade-medium",effect:ee.has(raw.effect)?raw.effect:"shadow-medium",layout:ll.has(raw.layout)?raw.layout:"center-balanced",opacity:100,outline:2,shadow:65,lineSpacing:120};const item={id:"custom-"+crypto.randomUUID(),name:d.name.trim().slice(0,60),style,background:/^#[0-9a-f]{6}$/i.test(d.background)?d.background:undefined,imageEffect:["warm-film","dreamy","vignette","none"].includes(d.imageEffect)?d.imageEffect:undefined,aspectRatio:d.aspectRatio==="9:16"?"9:16" as const:"16:9" as const};setCustomTemplates(v=>[...v,item]);setNotice("Imported template: "+item.name);}catch(e){setNotice("Template import failed: "+(e instanceof Error?e.message:"Invalid JSON"));}};
+  const applyCustomTemplate=(item:typeof customTemplates[number])=>{setLineStyles(Object.fromEntries((effectiveCues.length?effectiveCues:[{text:""}]).map((_,i)=>[i,{...item.style}])));setFontFamily(item.style.fontFamily??"Georgia");setFontSize(item.style.fontSize??42);setTextColor(item.style.color??"#ffffff");setLyricAnimation(item.style.animation??"fade-medium");setTextEffect(item.style.effect??"shadow-medium");setLyricLayout(item.style.layout??"center-balanced");setImageEffect(item.imageEffect??"none");setAspectRatio(item.aspectRatio??"16:9");setActiveTemplate(item.id);setNotice(item.name+" applied.");};
+  const permanentlyRemoveCustomTemplate=(id:string)=>{if(!window.confirm("Permanently delete this imported template?"))return;setCustomTemplates(v=>v.filter(x=>x.id!==id));if(activeTemplate===id)removeAppliedTemplate();setNotice("Imported template permanently deleted.");};
   const removeAppliedTemplate = () => {
     setActiveTemplate(null); setLyricLayers([]); setWordStyles({}); setWordCueTimes({}); setStylePresets([]); setImageEffect("none"); setLyricAnimation("fade-up");
     setFontFamily("Georgia"); setFontSize(42); setTextColor("#ffffff");
@@ -960,6 +968,8 @@ function App() {
             <p className="muted-copy">Cinematic · Nature · Romance · Anime · Devotional · Abstract · Space · Urban · Dream · Ocean</p>
             <div className="background-style-grid">{BACKGROUND_CATALOG.map(item=><button key={item.id} className={"background-style-tile "+(selectedBackground===item.id?"selected":"")} style={{background:item.css}} title={item.label} onClick={()=>setSelectedBackground(item.id)}><span>{item.label}</span></button>)}</div>
             <div className="section-title"><span>NEW LYRICS TEMPLATE</span><span className="count">IMAGE + LYRICS QA</span></div>
+            <label className="upload-tile font-upload" style={{marginBottom:12}}><Upload size={18}/><b>Add template file</b><small>Import .json template<input type="file" accept=".json,application/json" onChange={e=>{void importTemplateFile(e.target.files?.[0]);e.currentTarget.value="";}}/></small></label><p className="muted-copy">Imported JSON templates are saved in this browser.</p>
+            {!removedTemplates.includes("pulse-story") && <>
             <article className={"template-card kinetic-template-card aurora-template-card " + (activeTemplate === "pulse-story" ? "template-active" : "")}>
               <div className="template-preview template-preview-aurora">
                 <span className="template-kicker">NEW · AURORA PULSE</span>
@@ -978,7 +988,10 @@ function App() {
                 </ul>
                 <button className="wide-button" onClick={applyPulseTemplate}>{activeTemplate === "pulse-story" ? "Re-apply Aurora Pulse" : "Apply New Aurora Pulse"}</button>
               </div>
+              <button className="text-button" style={{color:"#ff8b8b",marginTop:8}} onClick={()=>permanentlyRemoveTemplate("pulse-story")}>Permanently remove template</button>
             </article>
+            </>}
+            {!removedTemplates.includes("balance-future") && <>
             <article className={"template-card kinetic-template-card aurora-template-card " + (activeTemplate === "balance-future" ? "template-active" : "")}>
               <div className="template-preview template-preview-aurora" style={{background:"radial-gradient(circle at 78% 18%, #7df9e866, transparent 34%), linear-gradient(135deg,#071b2b,#123f58 52%,#5b4770)"}}>
                 <span className="template-kicker">NEW · BALANCE FUTURE</span>
@@ -997,7 +1010,10 @@ function App() {
                 </ul>
                 <button className="wide-button" onClick={applyBalanceFutureTemplate}>{activeTemplate === "balance-future" ? "Re-apply Balance Future" : "Apply Balance Future"}</button>
               </div>
+              <button className="text-button" style={{color:"#ff8b8b",marginTop:8}} onClick={()=>permanentlyRemoveTemplate("balance-future")}>Permanently remove template</button>
             </article>
+            </>}
+            {!removedTemplates.includes("core-motion") && <>
             <article className={"template-card kinetic-template-card aurora-template-card " + (activeTemplate === "core-motion" ? "template-active" : "")}>
               <div className="template-preview template-preview-aurora" style={{background:"radial-gradient(circle at 20% 18%, #ffbd5966, transparent 34%), radial-gradient(circle at 82% 78%, #8de3d166, transparent 38%), linear-gradient(135deg,#111827,#263746 54%,#60483a)"}}>
                 <span className="template-kicker">NEW · CORE MOTION</span>
@@ -1016,8 +1032,11 @@ function App() {
                 </ul>
                 <button className="wide-button" onClick={applyCoreMotionTemplate}>{activeTemplate === "core-motion" ? "Re-apply Core Motion" : "Apply Core Motion"}</button>
               </div>
+              <button className="text-button" style={{color:"#ff8b8b",marginTop:8}} onClick={()=>permanentlyRemoveTemplate("core-motion")}>Permanently remove template</button>
             </article>
-            {activeTemplate && <button className="remove-template-button" onClick={removeAppliedTemplate}><X size={13}/> Remove applied template</button>}
+            </>}
+            {customTemplates.map(item=><article className={"template-card kinetic-template-card aurora-template-card "+(activeTemplate===item.id?"template-active":"")} key={item.id}><div className="template-preview template-preview-aurora" style={{background:item.background??"linear-gradient(135deg,#172033,#35465d)"}}><span className="template-kicker">IMPORTED TEMPLATE</span><b>{item.name}</b><span className="template-preview-line">Custom JSON template</span></div><div className="template-card-copy"><div className="template-card-title"><b>{item.name}</b><span className="template-tag">Imported</span></div><button className="wide-button" onClick={()=>applyCustomTemplate(item)}>Apply template</button><button className="text-button" style={{color:"#ff8b8b",marginTop:8}} onClick={()=>permanentlyRemoveCustomTemplate(item.id)}>Permanently remove template</button></div></article>)}
+             {activeTemplate && <button className="remove-template-button" onClick={removeAppliedTemplate}><X size={13}/> Remove applied template</button>}
             <p className="muted-copy">Upload a song, lyrics and several images/videos, then apply. Use the Inspector to inspect all 10 core options; 8 sample layers are loaded and the editor supports up to 80. Word timing is audio-assisted estimation, not AI alignment. Removing the template keeps your media and lyrics.</p>
           </section>}
           {activeTab === "effects" && <section className="panel-content"><div className="section-title"><span>TEXT EFFECT LIBRARY</span><span className="count">10 CORE OPTIONS</span></div><p className="muted-copy">Choose an effect to apply it to the current lyric line. Use Style scope in Inspector to apply to selected or all lines.</p><div className="effect-grid">{EFFECT_CATALOG.map(item=><button key={item.value} className={"effect-chip "+(selectedTextEffect===item.value?"active":"")} onClick={()=>{setTextEffect(item.value);updateActiveLineStyle({effect:item.value});setNotice(item.label+" applied to current lyric line.");}}>{item.label}</button>)}</div></section>}
