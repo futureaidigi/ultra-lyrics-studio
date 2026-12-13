@@ -8,6 +8,7 @@ import {
 type Asset = { id: string; file: File; url: string; kind: "image" | "video" | "audio" | "subtitle" | "font" };
 type Tab = "media" | "lyrics" | "fonts" | "templates" | "effects";
 type LyricCue = { time: number; text: string; end?: number };
+type LyricAnimation = "fade-up" | "beat-pop" | "soft-glow" | "slide-left";
 
 
 
@@ -82,6 +83,9 @@ function App() {
   const [imageDurations, setImageDurations] = useState<Record<string, number>>({});
   const [lyricPosition, setLyricPosition] = useState({ x: 50, y: 78 });
   const [lyricSelected, setLyricSelected] = useState(false);
+  const [activeTemplate, setActiveTemplate] = useState<string | null>(null);
+  const [lyricAnimation, setLyricAnimation] = useState<LyricAnimation>("fade-up");
+  const imageCacheRef = useRef<Record<string, HTMLImageElement>>({});
   const exportCanvasRef = useRef<HTMLCanvasElement>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const cancelExportRef = useRef(false);
@@ -112,6 +116,16 @@ function App() {
   const activeCue = [...effectiveCues].reverse().find((cue) => currentTime >= cue.time && (cue.end === undefined || currentTime <= cue.end));
   const previewLyric = activeCue?.text ?? (effectiveCues.length ? "" : plainLines[0] ?? "");
   const lineCount = plainLines.length;
+
+  useEffect(() => {
+    if (!activeTemplate || !selectedAudio || !imageAssets.length) return;
+    const stills = imageAssets.filter((asset) => asset.kind === "image");
+    const cycle = stills.reduce((sum, asset) => sum + (imageDurations[asset.id] ?? 8), 0);
+    if (!cycle) return;
+    let position = currentTime % cycle; let chosen = stills[0];
+    for (const asset of stills) { const span = imageDurations[asset.id] ?? 8; if (position < span) { chosen = asset; break; } position -= span; }
+    if (chosen && selectedAsset !== chosen.id) setSelectedAsset(chosen.id);
+  }, [activeTemplate, currentTime, imageDurations, selectedAudio?.id, assets]);
 
   useEffect(() => {
     const cache: Record<string, HTMLImageElement> = {};
@@ -272,6 +286,19 @@ function App() {
     setNotice("Synced line " + (syncIndex + 1) + " at " + timeLabel(currentTime) + ".");
   };
   const clearSync = () => { setManualCues([]); setSyncIndex(0); setNotice("Manual lyric timing cleared."); };
+  const applyCinematicTemplate = () => {
+    const stills = assets.filter((asset) => asset.kind === "image");
+    if (!selectedAudio) { setNotice("Upload and select your MP3 first, then apply this template."); return; }
+    if (!stills.length) { setNotice("Upload at least one image before applying this template."); return; }
+    const songLength = duration || selectedAudio.file.size / 16000;
+    const perImage = Math.max(5, Math.min(10, Math.round((songLength / stills.length / 3) * 10) / 10));
+    setImageDurations(Object.fromEntries(stills.map((asset) => [asset.id, perImage])));
+    setFontFamily("Georgia"); setFontSize(46); setTextColor("#fff4df");
+    setLyricPosition({ x: 50, y: 79 }); setLyricAnimation("fade-up"); setAspectRatio("9:16");
+    setActiveTemplate("cinematic-romance"); setSelectedAsset(stills[0].id);
+    if (!parsedCues.length && plainLines.length) { const interval = songLength / plainLines.length; setManualCues(plainLines.map((text,index)=>({time:index*interval,end:(index+1)*interval,text}))); }
+    setNotice("Cinematic Lyrics template applied. Images change every "+perImage+" seconds and repeat to fill the song; untimed lyrics are paced evenly across the track.");
+  };
   const cancelExport = () => {
     if (!exporting) return;
     cancelExportRef.current = true;
@@ -314,20 +341,21 @@ function App() {
     const expectedFrames=Math.max(1,Math.ceil(total*fpsValue));
     setExportFrames(0);setExportTotalFrames(expectedFrames);
     const draw=()=>{
+      const t=audio?.currentTime??video?.currentTime??0;
       ctx.fillStyle="#080a10";ctx.fillRect(0,0,w,h);
       if(video&&video.readyState>=2&&video.videoWidth){
         const z=Math.max(w/video.videoWidth,h/video.videoHeight),dw=video.videoWidth*z,dh=video.videoHeight*z;
         ctx.drawImage(video,(w-dw)/2,(h-dh)/2,dw,dh);
       } else {
         const stills=assets.filter(asset=>asset.kind==="image");
-        let elapsed=0; let currentStill=stills[0];
-        for(const still of stills){const clipLength=imageDurations[still.id]??5;if(t>=elapsed&&t<elapsed+clipLength){currentStill=still;break;}elapsed+=clipLength;currentStill=still;}
+        const totalClipTime=stills.reduce((sum,still)=>sum+(imageDurations[still.id]??8),0);
+        const sequenceTime=totalClipTime>0?t%totalClipTime:0; let elapsed=0; let currentStill=stills[0];
+        for(const still of stills){const clipLength=imageDurations[still.id]??8;if(sequenceTime>=elapsed&&sequenceTime<elapsed+clipLength){currentStill=still;break;}elapsed+=clipLength;}
         const img=currentStill?imageCacheRef.current[currentStill.id]:null;
         if(img?.complete&&img.naturalWidth){const z=Math.max(w/img.naturalWidth,h/img.naturalHeight),dw=img.naturalWidth*z,dh=img.naturalHeight*z;ctx.drawImage(img,(w-dw)/2,(h-dh)/2,dw,dh);}
       }
-      const t=audio?.currentTime??video?.currentTime??0;
-      const cue=[...cues].reverse().find(x=>t>=x.time&&(x.end===undefined||t<=x.end));
-      const lyric=cue?.text??(cues.length?"":plainLines[0]??"");
+      const cue=[...effectiveCues].reverse().find(x=>t>=x.time&&(x.end===undefined||t<=x.end));
+      const lyric=cue?.text??(effectiveCues.length?"":plainLines[0]??"");
       if(lyric){
         const cueStart=cue?.time??t; const phase=Math.min(1,Math.max(0,(t-cueStart)/0.45));
         ctx.save();
