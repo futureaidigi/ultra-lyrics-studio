@@ -11,7 +11,7 @@ type LyricCue = { time: number; text: string; end?: number };
 type LyricAnimation = string;
 type TextEffect = string;
 type LyricLayout = string;
-type LineStyle = {fontFamily?:string;fontSize?:number;color?:string;animation?:LyricAnimation;effect?:TextEffect;layout?:LyricLayout;opacity?:number;outline?:number;shadow?:number;letterSpacing?:number;lineSpacing?:number;animationSpeed?:number;animationDelay?:number};
+type LineStyle = {fontFamily?:string;fontSize?:number;color?:string;animation?:LyricAnimation;effect?:TextEffect;layout?:LyricLayout;opacity?:number;outline?:number;shadow?:number;letterSpacing?:number;lineSpacing?:number;animationSpeed?:number;animationDelay?:number;keyframeStartScale?:number;keyframeEndScale?:number;keyframeStartOpacity?:number;keyframeEndOpacity?:number};
 type ImageEffect = "warm-film" | "dreamy" | "vignette" | "none";
 
 
@@ -133,6 +133,7 @@ function App() {
   const [waveformBars, setWaveformBars] = useState<number[]>([]);
   const [beatMarkers, setBeatMarkers] = useState<number[]>([]);
   const [snapToBeat, setSnapToBeat] = useState(true);
+  const [wordCueTimes, setWordCueTimes] = useState<Record<number, number[]>>({});
   const [notice, setNotice] = useState("Ready. Import a song and timed lyrics to start.");
   const audioRef = useRef<HTMLAudioElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -153,7 +154,8 @@ function App() {
   const nextCueTime = activeCueIndex >= 0 ? effectiveCues[activeCueIndex + 1]?.time : undefined;
   const karaokeEnd = activeCue?.end ?? nextCueTime ?? ((activeCue?.time ?? currentTime) + 3);
   const karaokeProgress = activeCue ? Math.max(0, Math.min(0.999, (currentTime - activeCue.time) / Math.max(0.25, karaokeEnd - activeCue.time))) : 0;
-  const activeWordIndex = activeCue ? Math.floor(karaokeProgress * Math.max(1, activeCue.text.trim().split(/\\s+/).length)) : -1;
+  const activeWordTimes = wordCueTimes[activeCueIndex];
+  const activeWordIndex = activeCue ? (activeWordTimes?.length ? activeWordTimes.filter(time=>currentTime>=time).length-1 : Math.floor(karaokeProgress * Math.max(1, activeCue.text.trim().split(/\\s+/).length))) : -1;
   const previewLyric = activeCue?.text ?? (effectiveCues.length ? "" : plainLines[0] ?? "");
   const activeLineStyle = lineStyles[activeCueIndex] ?? {};
   const selectedFontFamily = activeLineStyle.fontFamily ?? fontFamily;
@@ -414,6 +416,12 @@ function App() {
     else next[index].end = Math.max(next[index].time + 0.05, value);
     if (parsedCues.length) setLyrics(source.map(cue => cue.text).join("\n"));
     setManualCues(next); setSyncIndex(next.length); setNotice("Lyric cue timing updated. Preview and export use the edited timing.");
+  };
+  const autoTimeWords = () => {
+    if (!effectiveCues.length || !duration) { setNotice("Load a song and add timed lyrics first."); return; }
+    const next: Record<number, number[]> = {};
+    effectiveCues.forEach((cue,index)=>{ const words=cue.text.trim().split(/\\s+/); const end=cue.end??effectiveCues[index+1]?.time??duration; const span=Math.max(.25,end-cue.time); next[index]=words.map((_,wordIndex)=>{ const target=cue.time+(wordIndex+.5)*span/words.length; const nearby=beatMarkers.filter(mark=>Math.abs(mark-target)<Math.min(.22,span/Math.max(2,words.length))); return nearby.length?nearby.reduce((best,mark)=>Math.abs(mark-target)<Math.abs(best-target)?mark:best,nearby[0]):target; }); });
+    setWordCueTimes(next); setNotice("Audio-assisted word timing estimated for "+Object.keys(next).length+" lyric lines. Review timing in playback.");
   };
   const clearSync = () => { setManualCues([]); setSyncIndex(0); setNotice("Manual lyric timing cleared."); };
   const autoTimeLyrics = () => {
@@ -682,7 +690,7 @@ function App() {
             <div className="inline-actions"><label className="small-upload"><Upload size={14}/> Import LRC / SRT / TXT<input type="file" accept=".lrc,.srt,.txt" onChange={(e) => addFiles(e.target.files, "subtitle")}/></label><button className="text-button" onClick={() => {setLyrics("");setManualCues([]);setSyncIndex(0);}}>Clear</button></div>
             <textarea className="lyrics-input" value={lyrics} onChange={(e) => {setLyrics(e.target.value);setManualCues([]);setSyncIndex(0);}} placeholder="One lyric line per row. Import LRC/SRT for automatic timing."/>
             <div className="sync-panel"><div><b>{parsedCues.length ? parsedCues.length + " timestamped cues detected" : manualCues.length + " lines synced manually"}</b><small>{parsedCues.length ? "Timestamps are hidden in the preview." : "Play the song and tap Sync at the start of each line."}</small></div><button className="sync-button" onClick={tapSync}>TAP TO SYNC</button></div>
-            <div className="lyric-timing-tools"><button className="text-button" onClick={autoTimeLyrics}>Auto-time all lines</button><label className="beat-snap-toggle"><input type="checkbox" checked={snapToBeat} onChange={e=>setSnapToBeat(e.target.checked)}/> Snap manual sync to nearest beat peak ({beatMarkers.length})</label></div>
+            <div className="lyric-timing-tools"><button className="text-button" onClick={autoTimeLyrics}>Auto-time all lines</button><button className="text-button" onClick={autoTimeWords}>Audio-assisted word timing</button><label className="beat-snap-toggle"><input type="checkbox" checked={snapToBeat} onChange={e=>setSnapToBeat(e.target.checked)}/> Snap manual sync to nearest beat peak ({beatMarkers.length})</label></div>
             {(parsedCues.length ? parsedCues : manualCues).map((cue,index)=><div className="cue-time-row" key={"cue-time-"+index}><span className="cue-time-text">{index+1}. {cue.text}</span><label>Start<input type="number" min="0" step="0.05" value={cue.time.toFixed(2)} onChange={e=>editCueTiming(index,"time",Number(e.target.value))}/></label><label>End<input type="number" min="0" step="0.05" value={(cue.end ?? (parsedCues[index+1]?.time ?? duration ?? cue.time+3)).toFixed(2)} onChange={e=>editCueTiming(index,"end",Number(e.target.value))}/></label></div>)}
             <button className="text-button" onClick={clearSync}>Clear manual timing</button>
           </section>}
