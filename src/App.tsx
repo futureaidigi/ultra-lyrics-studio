@@ -322,6 +322,7 @@ function App() {
   const clearSync = () => { setManualCues([]); setSyncIndex(0); setNotice("Manual lyric timing cleared."); };
   const applyTemplate = () => {
     if (!selectedAudio) { setNotice("Upload and select your song first, then apply Aurora Pulse."); return; }
+    if (!parsedCues.length && !manualCues.length && !plainLines.length) { setNotice("Add your lyrics first, then apply Aurora Pulse."); return; }
     const songLength = duration || selectedAudio.file.size / 16000;
     const stills = assets.filter((asset) => asset.kind === "image");
     if (stills.length) {
@@ -591,7 +592,7 @@ function App() {
               <div className="template-preview template-preview-aurora"><span className="template-kicker">AURORA PULSE · LYRIC FILM</span><b>FEEL<br/>THE<br/>WORDS</b><span className="template-preview-line">Every line gets its own motion.</span><span className="kinetic-preview-side">TYPE / LIGHT / RHYTHM</span></div>
               <div className="template-card-copy"><div className="template-card-title"><b>Aurora Pulse</b><span className="template-tag">16:9 · Lyric Film</span></div>
                 <p>A lyric-first cinematic design. Every timed line gets its own font, entrance animation, text effect and layout treatment.</p>
-                <ul><li>13 animation styles rotated across lyric lines</li><li>11 text effects and 11 layout treatments used across the song</li><li>10 curated font families, with all 20 fonts still available in the inspector</li><li>Per-line colour, size, opacity, outline, shadow, spacing and animation timing</li><li>16:9 landscape composition; uploaded images remain optional</li></ul>
+                <ul><li>13 animation choices rotated across lyric lines</li><li>11 text effects and 11 layout treatments available in the style rotation</li><li>10 curated font families, with all 20 fonts still available in the inspector</li><li>Per-line colour, size, opacity, outline, shadow, spacing and animation timing</li><li>16:9 landscape composition; uploaded images remain optional</li></ul>
                 <button className="wide-button" onClick={applyTemplate}>{activeTemplate === "aurora-pulse" ? "Re-apply Aurora Pulse" : "Apply Aurora Pulse"}</button>
               </div>
             </article>
