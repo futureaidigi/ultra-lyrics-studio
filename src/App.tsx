@@ -471,17 +471,29 @@ function App() {
     setManualCues(generated); setSyncIndex(count); setNotice("Auto timing created for " + count + " lines across the song. Review and fine-tune the cue points.");
   };
   const applyTemplate = () => {
-    if (!selectedAudio) { setNotice("Upload and select your song first, then apply Future Showcase."); return; }
-    if (!parsedCues.length && !manualCues.length && !plainLines.length) { setNotice("Add your lyrics first, then apply Future Showcase."); return; }
-    const songLength = duration || selectedAudio.file.size / 16000;
+    // A template must be usable as a standalone demo: media and lyrics are optional.
+    const demoLines = [
+      "உன் நினைவில் நான் வாழ்கிறேன்",
+      "வானம் முழுவதும் உன் நிறமே",
+      "காற்றோடு பேசும் என் இதயம்",
+      "Every moment feels like a dream",
+      "நிலவொளியில் நம் பாதைகள்",
+      "Forever in this melody"
+    ];
+    const sourceLines = plainLines.length ? plainLines : demoLines;
+    const songLength = Math.max(18, duration || (selectedAudio ? 30 : sourceLines.length * 3));
     const stills = assets.filter(asset => asset.kind === "image");
     if (stills.length) {
       const perImage = Math.max(4, Math.min(8, Math.round((songLength / stills.length / 4) * 10) / 10));
       setImageDurations(Object.fromEntries(stills.map(asset => [asset.id, perImage])));
       setSelectedAsset(stills[0].id);
+    } else {
+      setSelectedBackground("cinematic-0");
     }
-    const cues = parsedCues.length ? parsedCues : (manualCues.length ? manualCues : plainLines.map((text,index)=>({time:index*songLength/Math.max(1,plainLines.length),end:(index+1)*songLength/Math.max(1,plainLines.length),text})));
-    if (!parsedCues.length && !manualCues.length && plainLines.length) setManualCues(cues);
+    const cues = parsedCues.length ? parsedCues : (manualCues.length ? manualCues : sourceLines.map((text,index)=>({time:index*songLength/Math.max(1,sourceLines.length),end:(index+1)*songLength/Math.max(1,sourceLines.length),text})));
+    if (!parsedCues.length) setManualCues(cues);
+    setCurrentTime(0);
+    setPlaying(false);
     const animationSet = ANIMATION_CATALOG.map(item=>item.value);
     const effectSet = EFFECT_CATALOG.map(item=>item.value);
     const layoutSet = LAYOUT_CATALOG.map(item=>item.value);
@@ -511,7 +523,7 @@ function App() {
     setWordStyles(showcaseWords);
     setWordCueTimes(showcaseTimes);
     setLyricLayers([
-      {id:"future-showcase-kicker",name:"Showcase title",text:"FUTURE SHOWCASE",x:50,y:12,fontSize:18,color:"#b9f4ec",visible:true},
+      {id:"future-showcase-kicker",name:"Showcase title",text:"ULTIMATE LYRIC SHOWCASE",x:50,y:12,fontSize:18,color:"#b9f4ec",visible:true},
       {id:"future-showcase-subtitle",name:"Subtitle / translation",text:"LYRICS • IMAGE • MOTION",x:50,y:20,fontSize:13,color:"#ffffff",visible:false},
       {id:"future-showcase-artist",name:"Artist name",text:"ARTIST NAME",x:50,y:28,fontSize:15,color:"#ffe09a",visible:false},
       {id:"future-showcase-hook",name:"Hook line",text:"YOUR FAVOURITE LINE",x:50,y:84,fontSize:18,color:"#ffe09a",visible:false},
@@ -533,7 +545,8 @@ function App() {
     setLetterSpacing(0); setLineSpacing(116); setAnimationSpeed(95); setAnimationDelay(35);
     setImageEffect("dreamy");
     setActiveTemplate("future-showcase");
-    setNotice("Ultimate Feature Test applied: 100 animations, 100 effects, 100 layouts, image backgrounds, karaoke, word styling, keyframes and 8 editable layers are loaded. Karaoke times are estimates.");
+    setActiveTab("templates");
+    setNotice((selectedAudio ? "Template applied to your song and lyrics." : "Standalone demo template applied with sample Tamil and English lyrics. Upload your own song, images and lyrics to replace the demo.") + " Styles, word timing estimates, keyframes and 8 editable layers are ready.");
   };
   const removeAppliedTemplate = () => {
     setActiveTemplate(null); setLyricLayers([]); setWordStyles({}); setWordCueTimes({}); setStylePresets([]); setImageEffect("none"); setLyricAnimation("fade-up");
