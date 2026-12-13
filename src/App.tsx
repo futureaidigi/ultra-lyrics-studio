@@ -78,7 +78,7 @@ function App() {
   const [exportTotalFrames, setExportTotalFrames] = useState(0);
   const [aspectRatio, setAspectRatio] = useState<"16:9" | "9:16">("16:9");
   const [muteVideoAudio, setMuteVideoAudio] = useState(false);
-  const [exportFormat, setExportFormat] = useState<"webm" | "mp4">("mp4");
+  const [exportFormat, setExportFormat] = useState<"webm" | "mp4">("webm");
   const [imageDurations, setImageDurations] = useState<Record<string, number>>({});
   const [lyricPosition, setLyricPosition] = useState({ x: 50, y: 78 });
   const [lyricSelected, setLyricSelected] = useState(false);
