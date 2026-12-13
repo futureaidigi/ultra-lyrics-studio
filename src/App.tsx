@@ -113,6 +113,12 @@ function App() {
   const lineCount = plainLines.length;
 
   useEffect(() => {
+    const cache: Record<string, HTMLImageElement> = {};
+    assets.filter((asset) => asset.kind === "image").forEach((asset) => { const img = new Image(); img.src = asset.url; cache[asset.id] = img; });
+    imageCacheRef.current = cache;
+  }, [assets]);
+
+  useEffect(() => {
     setPlaying(false);
     setCurrentTime(0);
     setDuration(0);
@@ -311,17 +317,23 @@ function App() {
       if(video&&video.readyState>=2&&video.videoWidth){
         const z=Math.max(w/video.videoWidth,h/video.videoHeight),dw=video.videoWidth*z,dh=video.videoHeight*z;
         ctx.drawImage(video,(w-dw)/2,(h-dh)/2,dw,dh);
-      } else if(activePreview?.kind==="image"){
-        const img=document.querySelector(".preview-media") as HTMLImageElement|null;
-        if(img?.complete&&img.naturalWidth){
-          const z=Math.max(w/img.naturalWidth,h/img.naturalHeight),dw=img.naturalWidth*z,dh=img.naturalHeight*z;
-          ctx.drawImage(img,(w-dw)/2,(h-dh)/2,dw,dh);
-        }
+      } else {
+        const stills=assets.filter(asset=>asset.kind==="image");
+        let elapsed=0; let currentStill=stills[0];
+        for(const still of stills){const clipLength=imageDurations[still.id]??5;if(t>=elapsed&&t<elapsed+clipLength){currentStill=still;break;}elapsed+=clipLength;currentStill=still;}
+        const img=currentStill?imageCacheRef.current[currentStill.id]:null;
+        if(img?.complete&&img.naturalWidth){const z=Math.max(w/img.naturalWidth,h/img.naturalHeight),dw=img.naturalWidth*z,dh=img.naturalHeight*z;ctx.drawImage(img,(w-dw)/2,(h-dh)/2,dw,dh);}
       }
       const t=audio?.currentTime??video?.currentTime??0;
       const cue=[...cues].reverse().find(x=>t>=x.time&&(x.end===undefined||t<=x.end));
       const lyric=cue?.text??(cues.length?"":plainLines[0]??"");
       if(lyric){
+        const cueStart=cue?.time??t; const phase=Math.min(1,Math.max(0,(t-cueStart)/0.45));
+        ctx.save();
+        if(lyricAnimation==="fade-up"){ctx.globalAlpha=phase;ctx.translate(0,(1-phase)*h*0.035);}
+        else if(lyricAnimation==="beat-pop"){const scale=0.82+0.18*Math.min(1,phase*1.5);ctx.translate(w/2,h*.82);ctx.scale(scale,scale);ctx.translate(-w/2,-h*.82);}
+        else if(lyricAnimation==="slide-left"){ctx.globalAlpha=phase;ctx.translate((1-phase)*w*.12,0);}
+        else {ctx.globalAlpha=0.88+Math.sin(t*3)*0.12;}
         const fontPx=Math.round(fontSize*h/(aspectRatio==="16:9"?720:1280));
         ctx.font="bold "+fontPx+"px "+fontFamily;ctx.textAlign="center";ctx.textBaseline="middle";
         ctx.lineWidth=Math.max(3,h/180);ctx.strokeStyle="#000";ctx.fillStyle=textColor;
@@ -330,6 +342,7 @@ function App() {
         if(line)lines.push(line);
         const lineHeight=fontPx*1.2;
         lines.forEach((part,i)=>{const y=h*.82+(i-(lines.length-1)/2)*lineHeight;ctx.strokeText(part,w/2,y,maxWidth);ctx.fillText(part,w/2,y,maxWidth);});
+        ctx.restore();
       }
     };
     try{
@@ -402,7 +415,7 @@ function App() {
       <main className="studio">
         <section className="center-panel">
           <div className="canvas-toolbar"><div><span className="eyebrow">LIVE PREVIEW</span><b>Scene preview</b></div><div className="canvas-tools"><select className="ratio-select" aria-label="Preview aspect ratio" value={aspectRatio} onChange={e=>setAspectRatio(e.target.value as "16:9"|"9:16")}><option value="16:9">16:9</option><option value="9:16">9:16</option></select><span className="preview-quality">PREVIEW</span></div></div>
-          <div className="preview-stage"><div className="preview-frame" style={{aspectRatio:aspectRatio==="16:9"?"16 / 9":"9 / 16",width:aspectRatio==="16:9"?"min(100%, 920px)":"auto",height:aspectRatio==="9:16"?"100%":"auto"}}>{renderPreview()}<div className={"lyric-overlay " + (lyricSelected ? "lyric-selected" : "")} style={{fontFamily, fontSize, color: textColor, left: lyricPosition.x+"%", top: lyricPosition.y+"%", bottom:"auto", right:"auto", width:"86%", transform:"translate(-50%,-50%)", cursor:"grab", pointerEvents:"auto"}} onClick={()=>setLyricSelected(true)} onPointerDown={e=>{setLyricSelected(true);e.currentTarget.setPointerCapture(e.pointerId);}} onPointerMove={e=>{if(e.buttons!==1)return;const r=e.currentTarget.parentElement?.getBoundingClientRect();if(!r)return;setLyricPosition({x:Math.max(5,Math.min(95,(e.clientX-r.left)/r.width*100)),y:Math.max(5,Math.min(95,(e.clientY-r.top)/r.height*100))});}}>{previewLyric || "Select lyric layer"}</div></div></div>
+          <div className="preview-stage"><div className="preview-frame" style={{aspectRatio:aspectRatio==="16:9"?"16 / 9":"9 / 16",width:aspectRatio==="16:9"?"min(100%, 920px)":"auto",height:aspectRatio==="9:16"?"100%":"auto"}}>{renderPreview()}<div key={activeCueIndex + "-" + lyricAnimation} className={"lyric-overlay lyric-anim-" + lyricAnimation + (lyricSelected ? " lyric-selected" : "")} style={{fontFamily, fontSize, color: textColor, left: lyricPosition.x+"%", top: lyricPosition.y+"%", bottom:"auto", right:"auto", width:"86%", transform:"translate(-50%,-50%)", cursor:"grab", pointerEvents:"auto"}} onClick={()=>setLyricSelected(true)} onPointerDown={e=>{setLyricSelected(true);e.currentTarget.setPointerCapture(e.pointerId);}} onPointerMove={e=>{if(e.buttons!==1)return;const r=e.currentTarget.parentElement?.getBoundingClientRect();if(!r)return;setLyricPosition({x:Math.max(5,Math.min(95,(e.clientX-r.left)/r.width*100)),y:Math.max(5,Math.min(95,(e.clientY-r.top)/r.height*100))});}}>{previewLyric || "Select lyric layer"}</div></div></div>
           <div className="transport">
             <button className="play-button" onClick={handlePlay}>{playing ? <Pause size={15} fill="currentColor"/> : <Play size={15} fill="currentColor"/>}</button>
             <span className="timecode">{timeLabel(currentTime)}</span>
@@ -441,7 +454,7 @@ function App() {
             </div>
             {activePreview?.kind === "video" && <div className="video-edit-tools"><div className="section-title"><span>VIDEO EDITING</span><span className="count">SOURCE AUDIO</span></div><label className="export-check"><input type="checkbox" checked={muteVideoAudio || Boolean(selectedAudio)} onChange={e=>setMuteVideoAudio(e.target.checked)} disabled={Boolean(selectedAudio)}/> Mute original video audio{selectedAudio ? " (separate soundtrack active)" : ""}</label><small className="muted-copy">Audio controls apply to the selected source video during preview and export.</small></div>}<div className="asset-list">{assets.map((asset) => <div className={selectedAsset === asset.id || selectedAudioId === asset.id ? "asset-row selected" : "asset-row"} key={asset.id} onClick={() => asset.kind === "audio" ? setSelectedAudioId(asset.id) : setSelectedAsset(asset.id)}>
               <span className="asset-icon">{asset.kind === "audio" ? <Music2 size={14}/> : asset.kind === "font" ? <Type size={14}/> : asset.kind === "subtitle" ? <Subtitles size={14}/> : asset.kind === "video" ? <Film size={14}/> : <ImagePlus size={14}/>}</span>
-              <span className="asset-name">{asset.file.name}<small>{(asset.file.size / 1024 / 1024).toFixed(1)} MB · {asset.kind}</small>{asset.kind==="image" && <span className="image-duration-control"><small>Clip length · {imageDurations[asset.id]??5}s</small><input aria-label={"Duration for "+asset.file.name} type="range" min="1" max="30" step="0.5" value={imageDurations[asset.id]??5} onClick={e=>e.stopPropagation()} onChange={e=>setImageDurations(v=>({...v,[asset.id]:Number(e.target.value)}))}/></span>}</span>
+              <span className="asset-name">{asset.file.name}<small>{(asset.file.size / 1024 / 1024).toFixed(1)} MB · {asset.kind}</small>{asset.kind==="image" && <span className="image-duration-control"><small>Clip length · {imageDurations[asset.id]??5}s</small><input aria-label={"Duration for "+asset.file.name} type="range" min="1" max="120" step="0.5" value={imageDurations[asset.id]??5} onClick={e=>e.stopPropagation()} onChange={e=>setImageDurations(v=>({...v,[asset.id]:Number(e.target.value)}))}/></span>}</span>
               {asset.kind === "audio" && <button className="mini-action" onClick={(e) => {e.stopPropagation();setSelectedAudioId(asset.id);}}>Use</button>}
               <button className="remove-button" title="Remove asset" onClick={(e) => {e.stopPropagation();removeAsset(asset.id);}}><X size={14}/></button>
             </div>)}</div>
@@ -459,13 +472,14 @@ function App() {
             <label className="control-label">Preview font</label><select value={fontFamily} onChange={(e) => setFontFamily(e.target.value)}><option>Georgia</option><option>Arial</option><option>Impact</option><option>Trebuchet MS</option><option>Courier New</option>{fontAssets.map((asset) => <option key={asset.id} value={uploadedFontFamily(asset)}>{asset.file.name}</option>)}</select>
             <div className="asset-list">{fontAssets.map((asset) => <div className="asset-row" key={asset.id}><span className="asset-icon"><Type size={14}/></span><span className="asset-name">{asset.file.name}</span><button className="remove-button" onClick={() => removeAsset(asset.id)}><X size={14}/></button></div>)}</div>
           </section>}
-          {activeTab === "templates" && <section className="panel-content"><div className="section-title"><span>PROJECT TEMPLATES</span></div><div className="empty-card"><Clapperboard size={22}/><b>Template engine is not ready yet</b><small>Template upload will be enabled after the project format and timing schema are implemented.</small></div></section>}
+          {activeTab === "templates" && <section className="panel-content"><div className="section-title"><span>VIDEO TEMPLATES</span><span className="count">1 READY</span></div><article className={"template-card " + (activeTemplate === "cinematic-romance" ? "template-active" : "")}><div className="template-preview"><span className="template-kicker">LYRICS FILM</span><b>♪</b><span className="template-preview-line">Your song. Your story.</span></div><div className="template-card-copy"><div className="template-card-title"><b>Cinematic Lyrics</b><span className="template-tag">9:16 · Music</span></div><p>Slow image cuts, warm typography and smooth lyric reveals. Uses your uploaded MP3, images and timed lyrics.</p><ul><li>Images: evenly divided across song duration</li><li>Lyrics: follow LRC / SRT or manual sync</li><li>Animation: soft fade-up on each lyric line</li></ul><button className="wide-button" onClick={applyCinematicTemplate}>{activeTemplate === "cinematic-romance" ? "Re-apply template" : "Apply template"}</button></div></article><p className="muted-copy">After applying, edit each image clip duration in Media and adjust lyric font, position and animation in Inspector. Export uses the same image sequence and lyric animation.</p></section>}
           {activeTab === "effects" && <section className="panel-content"><div className="section-title"><span>PREVIEW EFFECTS</span></div><div className="effect-grid">{["Glow","Shadow","Outline","Fade"].map((effect) => <button key={effect} className="effect-chip" onClick={() => setNotice(effect + " effect controls will be added with the effect renderer.")}>{effect}</button>)}</div><p className="muted-copy">Only implemented effects will be shown as active tools. Advanced visual effects are still in development.</p></section>}
         </aside>
 
         <aside className={"right-panel " + (mobileWorkspace === "inspector" ? "" : "mobile-hidden")}>
           <div className="panel-heading"><div><span className="eyebrow">STYLE & OUTPUT</span><h2>Inspector</h2></div><Settings2 size={16}/></div>
           <section className="inspector-section"><div className="section-title"><span>LYRIC STYLE</span><Type size={14}/></div><div className="control-row"><label className="control-label">Preview lyric layer</label><button className="text-button" onClick={()=>setLyricSelected(v=>!v)}>{lyricSelected?"Selected":"Select"}</button></div><div className="control-row"><label className="control-label">Lyric height / size</label><b>{fontSize}px</b></div><input type="range" min="16" max="140" value={fontSize} onChange={e=>setFontSize(Number(e.target.value))}/><div className="control-row"><label className="control-label">Vertical position</label><b>{Math.round(lyricPosition.y)}%</b></div><input type="range" min="5" max="95" value={lyricPosition.y} onChange={e=>setLyricPosition(v=>({...v,y:Number(e.target.value)}))}/>
+            <label className="control-label">Lyrics animation</label><select value={lyricAnimation} onChange={e=>setLyricAnimation(e.target.value as LyricAnimation)}><option value="fade-up">Soft fade up</option><option value="beat-pop">Beat pop</option><option value="soft-glow">Soft glow</option><option value="slide-left">Slide from left</option></select>
             <label className="control-label">Font family</label><select value={fontFamily} onChange={(e) => setFontFamily(e.target.value)}><option>Georgia</option><option>Arial</option><option>Impact</option><option>Trebuchet MS</option><option>Courier New</option>{fontAssets.map((asset) => <option key={asset.id} value={uploadedFontFamily(asset)}>{asset.file.name}</option>)}</select>
             <div className="control-row"><label className="control-label">Font size</label><b>{fontSize}px</b></div><input type="range" min="16" max="100" value={fontSize} onChange={(e) => setFontSize(Number(e.target.value))}/>
             <div className="control-row"><label className="control-label">Text color</label><input className="color-input" type="color" value={textColor} onChange={(e) => setTextColor(e.target.value)}/></div>
