@@ -149,3 +149,6 @@ body{overflow-x:hidden}
   .timeline{height:128px}
   .timeline-hint{display:none}
 }
+
+.volume-slider{width:66px;min-width:42px;accent-color:#9b88ff;height:4px}
+@media(max-width:480px){.volume-slider{width:44px}}
