@@ -647,7 +647,7 @@ function App() {
   };
 
   return (
-    <div className="app-shell">
+    <div className={"app-shell "+(performanceMode?"performance-mode":"")}>
       <header className="topbar">
         <a className="brand" href="#"><span className="brand-mark"><WandSparkles size={18}/></span><span>ULTRA <b>LYRICS</b><small>STUDIO</small></span></a>
         <div className="topbar-center"><span className="status-dot"/> Untitled project <ChevronDown size={14}/><span className="saved-label">Local project</span></div>
@@ -675,7 +675,7 @@ function App() {
               {i === 0 && imageAssets.length > 0 ? imageAssets.map((a) => <button className="clip image-clip" key={a.id} style={{minWidth:Math.max(90,(imageDurations[a.id]??5)*18)+"px"}} onClick={() => setSelectedAsset(a.id)}>{a.file.name} · {imageDurations[a.id]??5}s</button>) :
                i === 1 && cues.length > 0 ? cues.map((cue, index) => <button className="clip lyric-clip" key={index} title={cue.text} onClick={() => seek(cue.time)}>{timeLabel(cue.time)} · {cue.text}</button>) :
                i === 1 && lineCount ? <span className="lane-placeholder">{lineCount} untimed lines · play song and tap sync</span> :
-               i === 2 && selectedAudio ? <div className="waveform-track" title="Decoded audio waveform with estimated beat peaks" onClick={e=>{const r=e.currentTarget.getBoundingClientRect();seek(Math.max(0,Math.min(duration,(e.clientX-r.left)/r.width*duration)));}}><span className="waveform-name">{selectedAudio.file.name}</span><div className="waveform-bars">{waveformBars.map((height,index)=><i key={index} style={{height:Math.max(3,height*28)+"px"}}/>)}{beatMarkers.map((time,index)=><i className="beat-marker" key={"beat"+index} style={{left:(duration ? time/duration*100 : 0)+"%"}} title={"Beat peak "+timeLabel(time)}/>)}</div></div> :
+               i === 2 && selectedAudio ? <div className="waveform-track" title="Decoded audio waveform with estimated beat peaks" onClick={e=>{const r=e.currentTarget.getBoundingClientRect();seek(Math.max(0,Math.min(duration,(e.clientX-r.left)/r.width*duration)));}}><span className="waveform-name">{selectedAudio.file.name}</span><div className="waveform-bars">{waveformBars.map((height,index)=><i key={index} style={{height:Math.max(3,height*28)+"px"}}/>)}{beatMarkers.map((time,index)=><i className="beat-marker" key={"beat"+index} style={{left:(duration ? time/duration*100 : 0)+"%"}} title={"Beat peak "+timeLabel(time)}/>)}<i className="wave-playhead" style={{left:(duration?currentTime/duration*100:0)+"%"}}/></div></div> :
                <span className="lane-placeholder">Add {track.toLowerCase()}</span>}
             </div></div>)}
           </div>
