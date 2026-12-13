@@ -377,3 +377,5 @@ body{overflow-x:hidden}
 .background-style-tile span{font-size:10px;font-weight:700;line-height:1.2;text-shadow:0 1px 5px #000;}
 .background-style-tile.selected{outline:2px solid #8be9e0;outline-offset:1px;}
 .background-style-tile:hover{filter:brightness(1.18);}
+
+.background-style-overlay{position:absolute;inset:0;z-index:1;pointer-events:none;opacity:.20;mix-blend-mode:screen;}
