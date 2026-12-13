@@ -154,7 +154,7 @@ function App() {
       setNotice("Upload an MP4 video or MP3/WAV soundtrack before pressing Play.");
       return;
     }
-    const shouldPlay = (hasAudio && audio ? audio.paused : true) || (hasVideo && video ? video.paused : false);
+    const shouldPlay = hasAudio && audio ? audio.paused : hasVideo && video ? video.paused : false;
     if (!shouldPlay) {
       audio?.pause();
       video?.pause();
