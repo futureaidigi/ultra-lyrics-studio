@@ -131,6 +131,20 @@ function App() {
   }, [volume, selectedAudio?.id, activeVideoId]);
 
   useEffect(() => {
+    if (!playing || !selectedAudio || activePreview?.kind === "video") return;
+    const stills = assets.filter((asset) => asset.kind === "image");
+    if (!stills.length) return;
+    let elapsed = 0;
+    let target = stills[stills.length - 1];
+    for (const still of stills) {
+      const clipLength = imageDurations[still.id] ?? 5;
+      if (currentTime < elapsed + clipLength) { target = still; break; }
+      elapsed += clipLength;
+    }
+    if (target && selectedAsset !== target.id) setSelectedAsset(target.id);
+  }, [currentTime, playing, selectedAudio?.id, activeVideoId, assets, imageDurations, selectedAsset]);
+
+  useEffect(() => {
     let cancelled = false;
     const faces = fontAssets.map((asset) => new FontFace(uploadedFontFamily(asset), "url(" + asset.url + ")"));
     Promise.all(faces.map((face) => face.load().catch(() => null))).then((loaded) => {
