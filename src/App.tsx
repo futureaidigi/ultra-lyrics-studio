@@ -1,20 +1,64 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  AudioLines, ChevronDown, Clapperboard, CloudUpload, Download, Film,
-  FolderOpen, ImagePlus, Layers3, Music2, Play, Plus, Settings2,
-  Sparkles, Subtitles, Type, Upload, WandSparkles, X, ZoomIn
+  AudioLines, ChevronDown, Clapperboard, Download, Film, FolderOpen,
+  ImagePlus, Layers3, Music2, Play, Pause, Settings2, Sparkles,
+  Subtitles, Type, Upload, WandSparkles, X, Volume2
 } from "lucide-react";
 
 type Asset = { id: string; file: File; url: string; kind: "image" | "video" | "audio" | "subtitle" | "font" };
 type Tab = "media" | "lyrics" | "fonts" | "templates" | "effects";
+type LyricCue = { time: number; text: string; end?: number };
 
-const demoLyrics = "Your lyrics will appear here\nPaste or type your song lyrics to begin.";
+const demoLyrics = "Paste or type your lyrics here.\nFor accurate sync, import an LRC or SRT file, or use Tap to sync while the song plays.";
+
+function parseTimestamp(value: string) {
+  const parts = value.replace(",", ".").split(":");
+  if (parts.length === 3) return Number(parts[0]) * 3600 + Number(parts[1]) * 60 + Number(parts[2]);
+  if (parts.length === 2) return Number(parts[0]) * 60 + Number(parts[1]);
+  return 0;
+}
+function parseLyrics(source: string): LyricCue[] {
+  const lrc: LyricCue[] = [];
+  const lrcPattern = /^\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]\s*(.*)$/;
+  source.split(/\r?\n/).forEach((line) => {
+    const match = line.match(lrcPattern);
+    if (match) {
+      const fraction = match[3] ? Number("0." + match[3]) : 0;
+      lrc.push({ time: Number(match[1]) * 60 + Number(match[2]) + fraction, text: match[4].trim() });
+    }
+  });
+  if (lrc.length) return lrc.filter((cue) => cue.text).sort((a, b) => a.time - b.time);
+
+  const srt: LyricCue[] = [];
+  const blocks = source.trim().split(/\n\s*\n/);
+  for (const block of blocks) {
+    const lines = block.split(/\r?\n/);
+    const timeLine = lines.find((line) => line.includes("-->"));
+    if (!timeLine) continue;
+    const [start, end] = timeLine.split("-->").map((part) => part.trim());
+    const textStart = lines.indexOf(timeLine) + 1;
+    const text = lines.slice(textStart).join(" ").replace(/<[^>]*>/g, "").trim();
+    if (text) srt.push({ time: parseTimestamp(start), end: parseTimestamp(end), text });
+  }
+  return srt.sort((a, b) => a.time - b.time);
+}
+function cleanLyricLine(line: string) {
+  return line.replace(/^\s*\[\d{1,2}:\d{2}(?:[.:]\d{1,3})?\]\s*/, "")
+    .replace(/^\s*\d+\s*$/, "").trim();
+}
+function timeLabel(seconds: number) {
+  const m = Math.floor(seconds / 60).toString().padStart(2, "0");
+  const s = Math.floor(seconds % 60).toString().padStart(2, "0");
+  const cs = Math.floor((seconds % 1) * 100).toString().padStart(2, "0");
+  return m + ":" + s + "." + cs;
+}
 
 function App() {
   const [assets, setAssets] = useState<Asset[]>([]);
   const [lyrics, setLyrics] = useState(demoLyrics);
-  const [activeTab, setActiveTab] = useState<Tab>("media");
+  const [activeTab, setActiveTab] = useState<Tab>("lyrics");
   const [selectedAsset, setSelectedAsset] = useState<string | null>(null);
+  const [selectedAudioId, setSelectedAudioId] = useState<string | null>(null);
   const [fontSize, setFontSize] = useState(42);
   const [fontFamily, setFontFamily] = useState("Georgia");
   const [textColor, setTextColor] = useState("#ffffff");
@@ -22,16 +66,42 @@ function App() {
   const [fps, setFps] = useState("30");
   const [bitrate, setBitrate] = useState("16");
   const [playing, setPlaying] = useState(false);
-  const [notice, setNotice] = useState("Workspace ready — add your media to get started.");
-  const videoRef = useRef<HTMLVideoElement>(null);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [mode, setMode] = useState<"simple" | "advanced">("simple");
+  const [manualCues, setManualCues] = useState<LyricCue[]>([]);
+  const [syncIndex, setSyncIndex] = useState(0);
+  const [notice, setNotice] = useState("Ready. Import a song and timed lyrics to start.");
   const audioRef = useRef<HTMLAudioElement>(null);
   const imageAssets = assets.filter((a) => a.kind === "image" || a.kind === "video");
   const audioAssets = assets.filter((a) => a.kind === "audio");
-  const subtitleAssets = assets.filter((a) => a.kind === "subtitle");
   const fontAssets = assets.filter((a) => a.kind === "font");
-  const activePreview = assets.find((a) => a.id === selectedAsset) ?? imageAssets[0];
+  const selectedAudio = audioAssets.find((a) => a.id === selectedAudioId) ?? audioAssets[0];
+  const activePreview = assets.find((a) => a.id === selectedAsset && (a.kind === "image" || a.kind === "video")) ?? imageAssets[0];
+  const parsedCues = useMemo(() => parseLyrics(lyrics), [lyrics]);
+  const plainLines = useMemo(() => lyrics.split(/\r?\n/).map(cleanLyricLine).filter((line) => line && !line.startsWith("#") && !line.startsWith("[interlude")), [lyrics]);
+  const cues = parsedCues.length ? parsedCues : manualCues;
+  const activeCue = [...cues].reverse().find((cue) => currentTime >= cue.time && (cue.end === undefined || currentTime <= cue.end));
+  const previewLyric = activeCue?.text ?? (cues.length ? "" : plainLines[0] ?? "");
+  const lineCount = plainLines.length;
 
-  useEffect(() => () => assets.forEach((a) => URL.revokeObjectURL(a.url)), []);
+  useEffect(() => {
+    if (selectedAudio && audioRef.current && audioRef.current.src !== selectedAudio.url) {
+      audioRef.current.src = selectedAudio.url;
+      audioRef.current.load();
+      setPlaying(false);
+      setCurrentTime(0);
+    }
+  }, [selectedAudio?.id]);
+
+  useEffect(() => {
+    if (!fontAssets.length) return;
+    fontAssets.forEach((asset) => {
+      const family = "Uploaded_" + asset.id.replace(/-/g, "");
+      const face = new FontFace(family, "url(" + asset.url + ")");
+      face.load().then((loaded) => document.fonts.add(loaded)).catch(() => undefined);
+    });
+  }, [fontAssets.length]);
 
   const addFiles = (files: FileList | null, kind: Asset["kind"]) => {
     if (!files?.length) return;
@@ -42,146 +112,165 @@ function App() {
       if (kind === "font") return /\.(ttf|otf|woff2?)$/i.test(file.name);
       return /\.(srt|lrc|txt)$/i.test(file.name);
     });
-    const next = accepted.map((file) => ({
-      id: crypto.randomUUID(), file, url: URL.createObjectURL(file), kind
-    }));
+    const next = accepted.map((file) => ({ id: crypto.randomUUID(), file, url: URL.createObjectURL(file), kind }));
     setAssets((current) => [...current, ...next]);
     if (kind === "image" || kind === "video") setSelectedAsset(next[0]?.id ?? selectedAsset);
+    if (kind === "audio" && next[0]) setSelectedAudioId(next[0].id);
     if (kind === "subtitle" && accepted[0]) {
-      accepted[0].text().then((text) => setLyrics(text));
+      accepted[0].text().then((text) => {
+        setLyrics(text);
+        setManualCues([]);
+        setSyncIndex(0);
+        setCurrentTime(0);
+        setNotice(parsedCountMessage(text));
+      });
     }
-    setNotice(accepted.length ? `Added ${accepted.length} ${kind} file(s).` : `No supported ${kind} files selected.`);
+    setNotice(accepted.length ? "Added " + accepted.length + " " + kind + " file(s)." : "No supported " + kind + " files selected.");
   };
-
   const removeAsset = (id: string) => {
-    setAssets((current) => {
-      const item = current.find((a) => a.id === id);
-      if (item) URL.revokeObjectURL(item.url);
-      return current.filter((a) => a.id !== id);
-    });
+    const item = assets.find((a) => a.id === id);
+    if (item) URL.revokeObjectURL(item.url);
+    setAssets((current) => current.filter((a) => a.id !== id));
     if (selectedAsset === id) setSelectedAsset(null);
-    setNotice("Asset removed from this workspace.");
+    if (selectedAudioId === id) setSelectedAudioId(null);
+    setNotice("Asset removed.");
   };
-
-  const lineCount = useMemo(() => lyrics.split("\n").filter((line) => line.trim()).length, [lyrics]);
-
+  function parsedCountMessage(text: string) {
+    const count = parseLyrics(text).length;
+    return count ? "Imported " + count + " timed lyric cues." : "Lyrics imported. Use Tap to sync to add timings.";
+  }
   const handlePlay = async () => {
     const audio = audioRef.current;
-    if (!audio) {
-      setNotice("Upload an MP3 or WAV file to play your soundtrack.");
+    if (!audio || !selectedAudio) {
+      setNotice("Import an MP3 or WAV soundtrack first.");
       return;
     }
     try {
-      if (playing) { audio.pause(); setPlaying(false); }
-      else { await audio.play(); setPlaying(true); }
-    } catch { setNotice("The selected audio could not be played in this browser."); }
+      if (audio.paused) await audio.play();
+      else audio.pause();
+    } catch {
+      setNotice("Audio playback failed. Try an MP3 or WAV file supported by Chrome.");
+    }
   };
-
+  const seek = (value: number) => {
+    if (audioRef.current) audioRef.current.currentTime = value;
+    setCurrentTime(value);
+  };
+  const tapSync = () => {
+    if (parsedCues.length) {
+      setNotice("Your LRC/SRT timestamps are already synchronized. Edit the timestamps in the lyrics source if needed.");
+      return;
+    }
+    const line = plainLines[syncIndex];
+    if (!line) {
+      setNotice("No more lyric lines to sync. Add or edit lyrics first.");
+      return;
+    }
+    const next = [...manualCues, { time: currentTime, text: line }].sort((a, b) => a.time - b.time);
+    setManualCues(next);
+    setSyncIndex((i) => i + 1);
+    setNotice("Synced line " + (syncIndex + 1) + " at " + timeLabel(currentTime) + ".");
+  };
+  const clearSync = () => { setManualCues([]); setSyncIndex(0); setNotice("Manual lyric timing cleared."); };
   const renderPreview = () => {
-    if (activePreview?.kind === "video") return <video ref={videoRef} className="preview-media" src={activePreview.url} controls />;
+    if (activePreview?.kind === "video") return <video className="preview-media" src={activePreview.url} controls playsInline />;
     if (activePreview?.kind === "image") return <img className="preview-media" src={activePreview.url} alt={activePreview.file.name} />;
-    return <div className="preview-placeholder"><div className="preview-orb"><AudioLines size={34} /></div><span>YOUR CANVAS</span><small>Upload an image or video to preview your scene</small></div>;
+    return <div className="preview-placeholder"><div className="preview-orb"><AudioLines size={30}/></div><span>YOUR CANVAS</span><small>Upload images or video to preview your scene</small></div>;
   };
 
   return (
     <div className="app-shell">
       <header className="topbar">
-        <a className="brand" href="#"><span className="brand-mark"><WandSparkles size={19}/></span><span>ULTRA <b>LYRICS</b><small>STUDIO</small></span></a>
-        <div className="topbar-center"><span className="status-dot"/> Untitled project <ChevronDown size={14}/><span className="saved-label">All changes local</span></div>
-        <div className="top-actions"><button className="icon-button" title="Project settings"><Settings2 size={17}/></button><button className="export-button" onClick={() => setNotice("Export pipeline is the next milestone. Export settings are saved in this workspace.")}><Download size={16}/> Export video</button></div>
+        <a className="brand" href="#"><span className="brand-mark"><WandSparkles size={18}/></span><span>ULTRA <b>LYRICS</b><small>STUDIO</small></span></a>
+        <div className="topbar-center"><span className="status-dot"/> Untitled project <ChevronDown size={14}/><span className="saved-label">Local project</span></div>
+        <div className="top-actions">
+          <div className="mode-switch"><button className={mode === "simple" ? "active" : ""} onClick={() => setMode("simple")}>Simple</button><button className={mode === "advanced" ? "active" : ""} onClick={() => setMode("advanced")}>Advanced</button></div>
+          <button className="export-button" onClick={() => setNotice("MP4 rendering is not available yet. The export engine is a separate upcoming milestone.")}><Download size={15}/> Export</button>
+        </div>
       </header>
 
-      <nav className="quick-tools" aria-label="Quick editing tools">
-        {["Select","Trim","Split","Transition","Keyframes","Text","Effects","Color"].map((tool) => <button key={tool} onClick={() => setNotice(`${tool} tool is part of the upcoming editing-engine milestone.`)}>{tool}</button>)}
-      </nav>
       <main className="studio">
-        <aside className="left-panel">
-          <div className="panel-heading"><div><span className="eyebrow">PROJECT WORKSPACE</span><h2>Editor</h2></div><button className="icon-button"><FolderOpen size={17}/></button></div>
-          <nav className="side-tabs">
-            <button className={activeTab === "media" ? "active" : ""} onClick={() => setActiveTab("media")}><Layers3 size={16}/> Media</button>
-            <button className={activeTab === "lyrics" ? "active" : ""} onClick={() => setActiveTab("lyrics")}><Type size={16}/> Lyrics</button>
-            <button className={activeTab === "fonts" ? "active" : ""} onClick={() => setActiveTab("fonts")}><Type size={16}/> Fonts</button>
-            <button className={activeTab === "templates" ? "active" : ""} onClick={() => setActiveTab("templates")}><Clapperboard size={16}/> Templates</button>
-            <button className={activeTab === "effects" ? "active" : ""} onClick={() => setActiveTab("effects")}><Sparkles size={16}/> Effects</button>
-          </nav>
-
-          {activeTab === "media" && <section className="panel-content">
-            <div className="section-title"><span>ASSETS</span><span className="count">{assets.length} files</span></div>
-            <label className="upload-tile"><ImagePlus size={20}/><b>Add images</b><small>JPG, PNG, WEBP</small><input type="file" accept="image/*" multiple onChange={(e) => addFiles(e.target.files, "image")}/></label>
-            <label className="upload-tile compact"><Film size={18}/><span><b>Add videos</b><small>MP4 and browser-supported video</small></span><input type="file" accept="video/mp4,video/*" multiple onChange={(e) => addFiles(e.target.files, "video")}/></label>
-            <label className="upload-tile compact"><Music2 size={18}/><span><b>Add audio</b><small>MP3, WAV</small></span><input type="file" accept="audio/mpeg,audio/wav,audio/*" multiple onChange={(e) => addFiles(e.target.files, "audio")}/></label>
-            <label className="upload-tile compact"><Subtitles size={18}/><span><b>Import lyrics file</b><small>SRT, LRC, TXT</small></span><input type="file" accept=".srt,.lrc,.txt" multiple onChange={(e) => addFiles(e.target.files, "subtitle")}/></label>
-            <label className="upload-tile compact"><Type size={18}/><span><b>Upload fonts</b><small>TTF, OTF, WOFF</small></span><input type="file" accept=".ttf,.otf,.woff,.woff2" multiple onChange={(e) => addFiles(e.target.files, "font")}/></label>
-            <div className="asset-list">
-              {assets.map((asset) => <div className={selectedAsset === asset.id ? "asset-row selected" : "asset-row"} key={asset.id} onClick={() => setSelectedAsset(asset.id)}>
-                <span className="asset-icon">{asset.kind === "audio" ? <Music2 size={15}/> : asset.kind === "font" ? <Type size={15}/> : asset.kind === "subtitle" ? <Subtitles size={15}/> : asset.kind === "video" ? <Film size={15}/> : <ImagePlus size={15}/>}</span>
-                <span className="asset-name">{asset.file.name}<small>{(asset.file.size / 1024 / 1024).toFixed(1)} MB · {asset.kind}</small></span>
-                <button className="remove-button" title="Remove asset" onClick={(e) => { e.stopPropagation(); removeAsset(asset.id); }}><X size={14}/></button>
-              </div>)}
-            </div>
-          </section>}
-
-          {activeTab === "lyrics" && <section className="panel-content">
-            <div className="section-title"><span>LYRICS SOURCE</span></div>
-            <label className="upload-tile compact"><Subtitles size={18}/><span><b>Import SRT / LRC / TXT</b><small>Load timed or plain lyrics</small></span><input type="file" accept=".srt,.lrc,.txt" onChange={(e) => addFiles(e.target.files, "subtitle")}/></label>
-            <textarea className="lyrics-input" value={lyrics} onChange={(e) => setLyrics(e.target.value)} placeholder="Paste or type your lyrics here..." />
-            <div className="field-note">{lineCount} non-empty lines</div>
-          </section>}
-
-          {activeTab === "fonts" && <section className="panel-content">
-            <div className="section-title"><span>FONT LIBRARY</span><span className="count">{fontAssets.length} custom</span></div>
-            <label className="upload-tile"><Type size={20}/><b>Import custom fonts</b><small>TTF, OTF, WOFF, WOFF2</small><input type="file" accept=".ttf,.otf,.woff,.woff2" multiple onChange={(e) => addFiles(e.target.files, "font")}/></label>
-            <div className="font-preview-card" style={{fontFamily}}>Aa <span>Live typography preview</span></div>
-            <div className="asset-list">{fontAssets.map((asset) => <div className="asset-row" key={asset.id}>
-              <span className="asset-icon"><Type size={15}/></span><span className="asset-name">{asset.file.name}<small>Custom font file</small></span>
-              <button className="remove-button" title="Remove font" onClick={() => removeAsset(asset.id)}><X size={14}/></button>
-            </div>)}</div>
-            <p className="muted-copy">Uploaded fonts are listed here. Font activation and the expanded font catalogue are coming in a later milestone.</p>
-          </section>}
-
-          {activeTab === "templates" && <section className="panel-content">
-            <div className="section-title"><span>TEMPLATE LIBRARY</span></div>
-            <div className="empty-card"><Clapperboard size={25}/><b>Template engine coming next</b><small>We'll add reusable scene timing, keyframes, transitions, effects and lyric styling templates.</small></div>
-            <label className="upload-tile compact"><Upload size={18}/><span><b>Import template package</b><small>Template format support will be added in a later milestone</small></span><input type="file" accept=".json,.zip" onChange={() => setNotice("Template import is planned; the template schema is not implemented yet.")}/></label>
-          </section>}
-
-          {activeTab === "effects" && <section className="panel-content">
-            <div className="section-title"><span>QUICK EFFECTS</span></div>
-            <div className="effect-grid">{["Fade in","Fade out","Soft glow","Film grain","Rain","Fog","Light leak","Vignette"].map((effect) => <button key={effect} className="effect-chip" onClick={() => setNotice(`${effect} is queued for the effects engine milestone.`)}><Sparkles size={14}/>{effect}</button>)}</div>
-            <p className="muted-copy">These are planned effect controls. The rendering engine will make them real in a later phase.</p>
-          </section>}
-        </aside>
-
         <section className="center-panel">
-          <div className="canvas-toolbar"><div><span className="eyebrow">LIVE PREVIEW</span><b>Scene 01</b></div><div className="canvas-tools"><span className="ratio-pill">16:9</span><button className="icon-button"><ZoomIn size={16}/></button></div></div>
-          <div className="preview-stage"><div className="preview-frame">{renderPreview()}<div className="lyric-overlay" style={{fontFamily, fontSize, color: textColor}}>{lyrics.split("\n").filter(Boolean).slice(0, 2).join(" ")}</div></div></div>
-          <div className="transport"><button className="play-button" onClick={handlePlay}><Play size={16} fill="currentColor"/></button><span className="timecode">00:00:00:00</span><div className="scrub-track"><span/></div><span className="timecode">00:00:00:00</span><span className="preview-quality">PREVIEW</span></div>
+          <div className="canvas-toolbar"><div><span className="eyebrow">LIVE PREVIEW</span><b>Scene preview</b></div><div className="canvas-tools"><span className="ratio-pill">16:9</span><span className="preview-quality">PREVIEW</span></div></div>
+          <div className="preview-stage"><div className="preview-frame">{renderPreview()}<div className="lyric-overlay" style={{fontFamily, fontSize, color: textColor}}>{previewLyric}</div></div></div>
+          <div className="transport">
+            <button className="play-button" onClick={handlePlay}>{playing ? <Pause size={15} fill="currentColor"/> : <Play size={15} fill="currentColor"/>}</button>
+            <span className="timecode">{timeLabel(currentTime)}</span>
+            <input aria-label="Seek audio" className="seek-slider" type="range" min="0" max={Math.max(duration, 0.1)} step="0.01" value={Math.min(currentTime, duration || 0)} onChange={(e) => seek(Number(e.target.value))}/>
+            <span className="timecode">{timeLabel(duration)}</span>
+            <Volume2 size={14}/>
+          </div>
           <div className="timeline">
-            <div className="timeline-head"><b><AudioLines size={15}/> Timeline</b><span>00:00</span><button className="icon-button"><Plus size={16}/></button></div>
-            {["Video / Images","Lyrics","Effects","Audio"].map((track, i) => <div className="track-row" key={track}><span className="track-label">{track}</span><div className="track-lane">{i === 0 && imageAssets.length > 0 ? imageAssets.map((a) => <span className="clip" key={a.id}>{a.file.name}</span>) : i === 1 && lyrics.trim() ? <span className="clip lyric-clip">Lyrics · {lineCount} lines</span> : i === 3 && audioAssets.length ? <span className="clip audio-clip">{audioAssets[0].file.name}</span> : <span className="lane-placeholder">Drop {track.toLowerCase()} here</span>}</div></div>)}
+            <div className="timeline-head"><b><AudioLines size={15}/> Timeline</b><span>{timeLabel(currentTime)}</span><span className="timeline-hint">{cues.length} timed cues</span></div>
+            {["Images / Video","Lyrics","Audio"].map((track, i) => <div className="track-row" key={track}><span className="track-label">{track}</span><div className="track-lane">
+              {i === 0 && imageAssets.length > 0 ? imageAssets.map((a) => <button className="clip" key={a.id} onClick={() => setSelectedAsset(a.id)}>{a.file.name}</button>) :
+               i === 1 && cues.length > 0 ? cues.map((cue, index) => <button className="clip lyric-clip" key={index} title={cue.text} onClick={() => seek(cue.time)}>{timeLabel(cue.time)} · {cue.text}</button>) :
+               i === 1 && lineCount ? <span className="lane-placeholder">{lineCount} untimed lines · play song and tap sync</span> :
+               i === 2 && selectedAudio ? <span className="clip audio-clip">{selectedAudio.file.name}</span> :
+               <span className="lane-placeholder">Add {track.toLowerCase()}</span>}
+            </div></div>)}
           </div>
         </section>
 
+        <aside className="left-panel">
+          <div className="panel-heading"><div><span className="eyebrow">PROJECT WORKSPACE</span><h2>Editor</h2></div><button className="icon-button" title="Project folder"><FolderOpen size={16}/></button></div>
+          <nav className="side-tabs">
+            <button className={activeTab === "media" ? "active" : ""} onClick={() => setActiveTab("media")}><Layers3 size={15}/> Media</button>
+            <button className={activeTab === "lyrics" ? "active" : ""} onClick={() => setActiveTab("lyrics")}><Subtitles size={15}/> Lyrics</button>
+            <button className={activeTab === "fonts" ? "active" : ""} onClick={() => setActiveTab("fonts")}><Type size={15}/> Fonts</button>
+            <button className={activeTab === "templates" ? "active" : ""} onClick={() => setActiveTab("templates")}><Clapperboard size={15}/> Templates</button>
+            <button className={activeTab === "effects" ? "active" : ""} onClick={() => setActiveTab("effects")}><Sparkles size={15}/> Effects</button>
+          </nav>
+          {activeTab === "media" && <section className="panel-content">
+            <div className="section-title"><span>MEDIA LIBRARY</span><span className="count">{assets.length} files</span></div>
+            <div className="upload-grid">
+              <label className="upload-tile"><ImagePlus size={18}/><b>Images</b><small>Multiple files</small><input type="file" accept="image/*" multiple onChange={(e) => addFiles(e.target.files, "image")}/></label>
+              <label className="upload-tile"><Film size={18}/><b>Video</b><small>MP4 / video</small><input type="file" accept="video/*" multiple onChange={(e) => addFiles(e.target.files, "video")}/></label>
+              <label className="upload-tile"><Music2 size={18}/><b>Audio</b><small>MP3 / WAV</small><input type="file" accept="audio/*" multiple onChange={(e) => addFiles(e.target.files, "audio")}/></label>
+              <label className="upload-tile"><Subtitles size={18}/><b>Lyrics file</b><small>LRC / SRT / TXT</small><input type="file" accept=".lrc,.srt,.txt" multiple onChange={(e) => addFiles(e.target.files, "subtitle")}/></label>
+            </div>
+            <div className="asset-list">{assets.map((asset) => <div className={selectedAsset === asset.id || selectedAudioId === asset.id ? "asset-row selected" : "asset-row"} key={asset.id} onClick={() => asset.kind === "audio" ? setSelectedAudioId(asset.id) : setSelectedAsset(asset.id)}>
+              <span className="asset-icon">{asset.kind === "audio" ? <Music2 size={14}/> : asset.kind === "font" ? <Type size={14}/> : asset.kind === "subtitle" ? <Subtitles size={14}/> : asset.kind === "video" ? <Film size={14}/> : <ImagePlus size={14}/>}</span>
+              <span className="asset-name">{asset.file.name}<small>{(asset.file.size / 1024 / 1024).toFixed(1)} MB · {asset.kind}</small></span>
+              {asset.kind === "audio" && <button className="mini-action" onClick={(e) => {e.stopPropagation();setSelectedAudioId(asset.id);}}>Use</button>}
+              <button className="remove-button" title="Remove asset" onClick={(e) => {e.stopPropagation();removeAsset(asset.id);}}><X size={14}/></button>
+            </div>)}</div>
+          </section>}
+          {activeTab === "lyrics" && <section className="panel-content">
+            <div className="section-title"><span>LYRICS EDITOR</span><span className="count">{lineCount} lines</span></div>
+            <div className="inline-actions"><label className="small-upload"><Upload size={14}/> Import LRC / SRT / TXT<input type="file" accept=".lrc,.srt,.txt" onChange={(e) => addFiles(e.target.files, "subtitle")}/></label><button className="text-button" onClick={() => {setLyrics("");setManualCues([]);setSyncIndex(0);}}>Clear</button></div>
+            <textarea className="lyrics-input" value={lyrics} onChange={(e) => {setLyrics(e.target.value);setManualCues([]);setSyncIndex(0);}} placeholder="One lyric line per row. Import LRC/SRT for automatic timing."/>
+            <div className="sync-panel"><div><b>{parsedCues.length ? parsedCues.length + " timestamped cues detected" : manualCues.length + " lines synced manually"}</b><small>{parsedCues.length ? "Timestamps are hidden in the preview." : "Play the song and tap Sync at the start of each line."}</small></div><button className="sync-button" onClick={tapSync}>TAP TO SYNC</button></div>
+            <button className="text-button" onClick={clearSync}>Clear manual timing</button>
+          </section>}
+          {activeTab === "fonts" && <section className="panel-content">
+            <div className="section-title"><span>FONT LIBRARY</span><span className="count">{fontAssets.length} custom</span></div>
+            <label className="upload-tile font-upload"><Type size={18}/><b>Import font files</b><small>TTF / OTF / WOFF / WOFF2<input type="file" accept=".ttf,.otf,.woff,.woff2" multiple onChange={(e) => addFiles(e.target.files, "font")}/></small></label>
+            <label className="control-label">Preview font</label><select value={fontFamily} onChange={(e) => setFontFamily(e.target.value)}><option>Georgia</option><option>Arial</option><option>Impact</option><option>Trebuchet MS</option><option>Courier New</option></select>
+            <div className="asset-list">{fontAssets.map((asset) => <div className="asset-row" key={asset.id}><span className="asset-icon"><Type size={14}/></span><span className="asset-name">{asset.file.name}</span><button className="remove-button" onClick={() => removeAsset(asset.id)}><X size={14}/></button></div>)}</div>
+          </section>}
+          {activeTab === "templates" && <section className="panel-content"><div className="section-title"><span>PROJECT TEMPLATES</span></div><div className="empty-card"><Clapperboard size={22}/><b>Template engine is not ready yet</b><small>Template upload will be enabled after the project format and timing schema are implemented.</small></div></section>}
+          {activeTab === "effects" && <section className="panel-content"><div className="section-title"><span>PREVIEW EFFECTS</span></div><div className="effect-grid">{["Glow","Shadow","Outline","Fade"].map((effect) => <button key={effect} className="effect-chip" onClick={() => setNotice(effect + " effect controls will be added with the effect renderer.")}>{effect}</button>)}</div><p className="muted-copy">Only implemented effects will be shown as active tools. Advanced visual effects are still in development.</p></section>}
+        </aside>
+
         <aside className="right-panel">
-          <div className="panel-heading"><div><span className="eyebrow">PROPERTIES</span><h2>Inspector</h2></div><Settings2 size={17}/></div>
-          <section className="inspector-section"><div className="section-title"><span>LYRIC TYPOGRAPHY</span><Type size={15}/></div>
+          <div className="panel-heading"><div><span className="eyebrow">STYLE & OUTPUT</span><h2>Inspector</h2></div><Settings2 size={16}/></div>
+          <section className="inspector-section"><div className="section-title"><span>LYRIC STYLE</span><Type size={14}/></div>
             <label className="control-label">Font family</label><select value={fontFamily} onChange={(e) => setFontFamily(e.target.value)}><option>Georgia</option><option>Arial</option><option>Impact</option><option>Trebuchet MS</option><option>Courier New</option></select>
             <div className="control-row"><label className="control-label">Font size</label><b>{fontSize}px</b></div><input type="range" min="16" max="100" value={fontSize} onChange={(e) => setFontSize(Number(e.target.value))}/>
             <div className="control-row"><label className="control-label">Text color</label><input className="color-input" type="color" value={textColor} onChange={(e) => setTextColor(e.target.value)}/></div>
           </section>
-          <section className="inspector-section"><div className="section-title"><span>EXPORT SETTINGS</span><Download size={15}/></div>
+          {mode === "advanced" && <section className="inspector-section"><div className="section-title"><span>ADVANCED EXPORT PROFILE</span><Download size={14}/></div>
             <label className="control-label">Resolution</label><select value={quality} onChange={(e) => setQuality(e.target.value)}><option>720p</option><option>1080p</option><option>4K</option></select>
             <label className="control-label">Frame rate</label><select value={fps} onChange={(e) => setFps(e.target.value)}>{["24","25","30","50","60"].map((v) => <option key={v}>{v}</option>)}</select>
             <label className="control-label">Bitrate (Mbps)</label><select value={bitrate} onChange={(e) => setBitrate(e.target.value)}>{["8","16","25","40","60"].map((v) => <option key={v}>{v}</option>)}</select>
-            <button className="wide-button" onClick={() => setNotice(`Selected export profile: ${quality} · ${fps} FPS · ${bitrate} Mbps. Rendering is not wired up yet.`)}><Download size={15}/> Save export profile</button>
-          </section>
-          <section className="inspector-section"><div className="section-title"><span>PROJECT INFO</span></div><div className="info-row"><span>Media assets</span><b>{assets.length}</b></div><div className="info-row"><span>Lyrics lines</span><b>{lineCount}</b></div><div className="info-row"><span>Custom fonts</span><b>{fontAssets.length}</b></div><div className="info-row"><span>Subtitle files</span><b>{subtitleAssets.length}</b></div></section>
+          </section>}
+          <section className="inspector-section"><div className="section-title"><span>PROJECT INFO</span></div><div className="info-row"><span>Media assets</span><b>{assets.length}</b></div><div className="info-row"><span>Lyrics lines</span><b>{lineCount}</b></div><div className="info-row"><span>Timed cues</span><b>{cues.length}</b></div><div className="info-row"><span>Duration</span><b>{timeLabel(duration)}</b></div></section>
         </aside>
       </main>
-      <footer className="statusbar"><span><i className="status-dot"/> {notice}</span><span>ULTRA LYRICS STUDIO <b>v0.1.0</b></span></footer>
-      {audioAssets[0] && <audio ref={audioRef} src={audioAssets[0].url} onEnded={() => setPlaying(false)} />}
+      <footer className="statusbar"><span><i className="status-dot"/> {notice}</span><span>ULTRA LYRICS STUDIO <b>v0.2.0</b></span></footer>
+      {selectedAudio && <audio ref={audioRef} src={selectedAudio.url} onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)} onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)}/>}
     </div>
   );
 }
-
 export default App;
