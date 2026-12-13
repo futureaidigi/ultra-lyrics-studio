@@ -282,3 +282,36 @@ body{overflow-x:hidden}
 @keyframes kineticLayerIn{from{opacity:.3;filter:blur(3px)}to{opacity:1;filter:blur(0)}}
 .template-preview-kinetic .template-preview-line{letter-spacing:0}
 @media(max-width:480px){.template-preview-kinetic{height:150px;padding:11px 15px}.template-preview-kinetic b{font-size:29px}.kinetic-lyric-line{gap:.08em .14em}}
+
+
+/* Lyrics studio expanded animation and text-effect library */
+.lyric-overlay{white-space:pre-wrap;overflow-wrap:anywhere;max-width:92%;padding:3px 5px;box-sizing:border-box}
+.lyric-anim-slide-right{animation:lyricSlideRight .55s cubic-bezier(.2,.8,.2,1) both}
+.lyric-anim-slide-up{animation:lyricSlideUp .55s cubic-bezier(.2,.8,.2,1) both}
+.lyric-anim-slide-down{animation:lyricSlideDown .55s cubic-bezier(.2,.8,.2,1) both}
+.lyric-anim-bounce{animation:lyricBounce .7s cubic-bezier(.2,.8,.2,1) both}
+.lyric-anim-typewriter{animation:lyricType .8s steps(24,end) both}
+.lyric-anim-letter .kinetic-word{animation:kineticWordIn .5s ease both}
+.lyric-anim-wave .kinetic-word{animation:lyricWave .8s ease-in-out infinite alternate}
+.lyric-anim-blur-reveal{animation:lyricBlurReveal .65s ease-out both}
+.lyric-effect-neon{text-shadow:0 0 7px #72eaff,0 0 18px #72eaff,0 0 34px #249dff}
+.lyric-effect-soft-glow{text-shadow:0 0 8px currentColor,0 0 22px currentColor}
+.lyric-effect-shadow-3d{text-shadow:2px 3px 0 #151515,5px 6px 0 #000,0 8px 18px #000}
+.lyric-effect-double-shadow{text-shadow:2px 2px 0 #000,0 0 12px #000,0 4px 20px #000}
+.lyric-effect-outline{-webkit-text-stroke:1.5px #161616;paint-order:stroke fill}
+.lyric-effect-gold{color:#f5ca70!important;text-shadow:0 2px 2px #5e3512,0 0 14px #d89b3c}
+.lyric-effect-reflection{filter:drop-shadow(0 4px 3px #000)}
+.lyric-effect-blur-trail{text-shadow:-5px 0 8px #ffffff66,5px 0 8px #ffffff66,0 4px 12px #000}
+.lyric-effect-karaoke{background:linear-gradient(90deg,#ffe17b,#fff 55%,#ffe17b);background-clip:text;-webkit-background-clip:text;color:transparent}
+.lyric-layout-highlight-bar{box-decoration-break:clone;-webkit-box-decoration-break:clone}
+.lyric-layout-rounded-box{border:1px solid #ffffff55;backdrop-filter:blur(8px);box-shadow:0 8px 24px #0007}
+.lyric-layout-bracket:before,.lyric-layout-bracket:after{content:"";display:inline-block;width:.45em;height:1.1em;border-block:2px solid currentColor;vertical-align:middle}
+.lyric-layout-circle{border:2px solid currentColor;border-radius:50%;aspect-ratio:1/1;display:flex;align-items:center;justify-content:center}
+@keyframes lyricSlideRight{from{opacity:0;transform:translate(24px,0)}to{opacity:1;transform:translate(0,0)}}
+@keyframes lyricSlideUp{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:translateY(0)}}
+@keyframes lyricSlideDown{from{opacity:0;transform:translateY(-24px)}to{opacity:1;transform:translateY(0)}}
+@keyframes lyricBounce{0%{opacity:0;transform:scale(.55) translateY(20px)}65%{opacity:1;transform:scale(1.12) translateY(-5px)}100%{transform:scale(1) translateY(0)}}
+@keyframes lyricType{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+@keyframes lyricWave{from{transform:translateY(5px)}to{transform:translateY(-5px)}}
+@keyframes lyricBlurReveal{from{opacity:0;filter:blur(12px);transform:scale(1.08)}to{opacity:1;filter:blur(0);transform:scale(1)}}
+.lyric-style-current{outline:1px dashed #f5c76c}
