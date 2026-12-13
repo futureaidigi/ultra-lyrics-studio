@@ -12,19 +12,20 @@ type LyricCue = { time: number; text: string; end?: number };
 const demoLyrics = "Paste or type your lyrics here.\nFor accurate sync, import an LRC or SRT file, or use Tap to sync while the song plays.";
 
 function parseTimestamp(value: string) {
-  const match = value.trim().match(/^(\\d{1,2}):(\\d{2}):(\\d{2})(?:[,.](\\d{1,3}))?/);
+  const match = value.trim().match(/^(\d{1,2}):(\d{2}):(\d{2})(?:[,.](\d{1,3}))?/);
   if (match) return Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]) + Number("0." + (match[4] ?? "0"));
-  const short = value.trim().match(/^(\\d{1,2}):(\\d{2})(?:[.:](\\d{1,3}))?/);
+  const short = value.trim().match(/^(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?/);
   if (short) return Number(short[1]) * 60 + Number(short[2]) + Number("0." + (short[3] ?? "0"));
   return 0;
 }
 function parseLyrics(source: string): LyricCue[] {
   const lrc: LyricCue[] = [];
-  const lrcPattern = /\\[(\\d{1,2}):(\\d{2})(?:[.:](\\d{1,3}))?\\]/g;
-  source.split(/\\r?\\n/).forEach((line) => {
+  const lrcPattern = /\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?\]/g;
+  source.split(/\r?\n/).forEach((line) => {
     const matches = [...line.matchAll(lrcPattern)];
     if (!matches.length) return;
-    const text = line.slice((matches[matches.length - 1].index ?? 0) + matches[matches.length - 1][0].length).trim();
+    const last = matches[matches.length - 1];
+    const text = line.slice((last.index ?? 0) + last[0].length).trim();
     if (!text || /^([a-z]+):/i.test(text)) return;
     matches.forEach((match) => {
       const fraction = match[3] ? Number("0." + match[3]) : 0;
@@ -34,13 +35,13 @@ function parseLyrics(source: string): LyricCue[] {
   if (lrc.length) return lrc.sort((a, b) => a.time - b.time);
 
   const srt: LyricCue[] = [];
-  const normalized = source.replace(/\\r/g, "");
-  const blocks = normalized.trim().split(/\\n\\s*\\n/);
+  const normalized = source.replace(/\r/g, "");
+  const blocks = normalized.trim().split(/\n\s*\n/);
   for (const block of blocks) {
-    const lines = block.split("\\n");
+    const lines = block.split("\n");
     const timeLine = lines.find((line) => line.includes("-->"));
     if (!timeLine) continue;
-    const timeMatch = timeLine.match(/(\\d{1,2}:\\d{2}:\\d{2}[,.]\\d{1,3})\\s*-->\\s*(\\d{1,2}:\\d{2}:\\d{2}[,.]\\d{1,3})/);
+    const timeMatch = timeLine.match(/(\d{1,2}:\d{2}:\d{2}[,.]\d{1,3})\s*-->\s*(\d{1,2}:\d{2}:\d{2}[,.]\d{1,3})/);
     if (!timeMatch) continue;
     const textStart = lines.indexOf(timeLine) + 1;
     const text = lines.slice(textStart).join(" ").replace(/<[^>]*>/g, "").trim();
