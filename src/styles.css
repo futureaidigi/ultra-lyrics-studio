@@ -208,3 +208,14 @@ body{overflow-x:hidden}
  .preview-stage{height:clamp(160px,48vw,280px)}
  .timeline{height:112px;min-height:112px;max-height:112px}
 }
+
+
+/* Video editor controls, image clip trimming and selectable lyric layer */
+.lyric-overlay{touch-action:none;user-select:none;-webkit-user-select:none}
+.lyric-overlay.lyric-selected{outline:1px dashed #a99aff;outline-offset:8px}
+.video-edit-tools{margin:12px 0;padding:11px;border:1px solid #35304f;border-radius:8px;background:#171628}
+.video-edit-tools .section-title{margin-bottom:4px}
+.image-duration-control{display:block;margin-top:6px;white-space:normal}
+.image-duration-control small{display:block;color:#a99aff;font-size:9px;margin-bottom:3px}
+.image-duration-control input{display:block;width:100%;height:12px;accent-color:#9b88ff}
+.image-clip{background:#51442b;border-color:#e5b75d;color:#ffe6b1}
