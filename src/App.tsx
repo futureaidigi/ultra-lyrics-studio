@@ -245,14 +245,43 @@ function App() {
   const lineCount = plainLines.length;
 
   useEffect(() => {
-    if (!activeTemplate || !selectedAudio || !imageAssets.length) return;
+    if (!playing || !imageAssets.length || activePreview?.kind === "video") return;
     const stills = imageAssets.filter((asset) => asset.kind === "image");
     const cycle = stills.reduce((sum, asset) => sum + (imageDurations[asset.id] ?? 8), 0);
     if (!cycle) return;
     let position = currentTime % cycle; let chosen = stills[0];
     for (const asset of stills) { const span = imageDurations[asset.id] ?? 8; if (position < span) { chosen = asset; break; } position -= span; }
     if (chosen && selectedAsset !== chosen.id) setSelectedAsset(chosen.id);
-  }, [activeTemplate, currentTime, imageDurations, selectedAudio?.id, assets]);
+  }, [playing, activePreview?.kind, currentTime, imageDurations, selectedAudio?.id, assets]);
+
+  // Image + lyrics projects can preview without a soundtrack: give them a usable timeline.
+  useEffect(() => {
+    if (selectedAudio || activePreview?.kind === "video" || !imageAssets.length) return;
+    const imageLength = imageAssets.filter(asset => asset.kind === "image")
+      .reduce((sum, asset) => sum + (imageDurations[asset.id] ?? 5), 0);
+    const cueLength = Math.max(0, ...parsedCues.map(cue => cue.end ?? cue.time + 3),
+      ...manualCues.map(cue => cue.end ?? cue.time + 3));
+    const lineLength = plainLines.length * 3;
+    const nextDuration = Math.max(3, cueLength, lineLength, imageLength);
+    setDuration(current => Math.abs(current - nextDuration) > 0.05 ? nextDuration : current);
+  }, [selectedAudio?.id, activePreview?.kind, imageAssets.length, imageDurations, parsedCues, manualCues, plainLines.length]);
+
+  // A silent preview clock drives lyric cues and image slideshow transitions.
+  useEffect(() => {
+    if (!playing || selectedAudio || activePreview?.kind === "video" || !imageAssets.length) return;
+    const timer = window.setInterval(() => {
+      setCurrentTime(current => {
+        const next = current + 0.1;
+        if (duration > 0 && next >= duration) {
+          window.clearInterval(timer);
+          setPlaying(false);
+          return 0;
+        }
+        return next;
+      });
+    }, 100);
+    return () => window.clearInterval(timer);
+  }, [playing, selectedAudio?.id, activePreview?.kind, imageAssets.length, duration]);
 
   useEffect(() => {
     const cache: Record<string, HTMLImageElement> = {};
@@ -383,8 +412,9 @@ function App() {
     const video = videoRef.current;
     const hasAudio = Boolean(selectedAudio && audio);
     const hasVideo = activePreview?.kind === "video" && Boolean(video);
-    if (!hasAudio && !hasVideo) {
-      setNotice("Upload an MP4 video or MP3/WAV soundtrack before pressing Play.");
+    const hasImageSlideshow = activePreview?.kind === "image" && imageAssets.some(asset => asset.kind === "image");
+    if (!hasAudio && !hasVideo && !hasImageSlideshow) {
+      setNotice("Upload an image, MP4 video or MP3/WAV soundtrack before pressing Play.");
       return;
     }
     const currentlyPlaying = hasAudio && audio ? !audio.paused : hasVideo && video ? !video.paused : playing;
@@ -405,6 +435,8 @@ function App() {
       } else if (hasVideo && video) {
         video.muted = muteVideoAudio;
         await video.play();
+      } else if (hasImageSlideshow) {
+        if (duration > 0 && currentTime >= duration) setCurrentTime(0);
       }
       setPlaying(true);
       setNotice("Playback started.");
