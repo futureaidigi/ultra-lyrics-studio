@@ -529,7 +529,7 @@ function App() {
             </article>
             {activeTemplate && <button className="remove-template-button" onClick={removeAppliedTemplate}><X size={13}/> Remove applied template</button>}
             <p className="muted-copy">Previous templates (Cinematic Romance and Golden Hour Romance) have been removed from the template gallery. Your uploads and lyrics remain unchanged when removing this template.</p>
-          </section>}}
+          </section>}
           {activeTab === "effects" && <section className="panel-content"><div className="section-title"><span>PREVIEW EFFECTS</span></div><div className="effect-grid">{["Glow","Shadow","Outline","Fade"].map((effect) => <button key={effect} className="effect-chip" onClick={() => setNotice(effect + " effect controls will be added with the effect renderer.")}>{effect}</button>)}</div><p className="muted-copy">Only implemented effects will be shown as active tools. Advanced visual effects are still in development.</p></section>}
         </aside>
 
