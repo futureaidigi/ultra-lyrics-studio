@@ -139,7 +139,10 @@ body{overflow-x:hidden}
   .sync-button{padding:9px}
 }
 @media(max-width:480px){
-  .studio{grid-template-columns:minmax(0,1fr);grid-template-areas:"preview" "editor" "inspector"}
+  .studio{display:flex;flex-direction:column}
+  .center-panel{order:1}
+  .left-panel{order:2}
+  .right-panel{order:3}
   .left-panel{border-right:0;border-bottom:1px solid #252b3a}
   .right-panel{border-top:0}
   .preview-stage{height:clamp(170px,54vw,250px)}
