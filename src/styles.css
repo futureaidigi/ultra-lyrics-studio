@@ -331,3 +331,7 @@ body{overflow-x:hidden}
 .line-selection-item input{flex:none;accent-color:#9b88ff}
 .line-selection-item span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .text-button:disabled{opacity:.38;cursor:not-allowed}
+
+
+/* Lyrics waveform and timing tools */
+.waveform-track{position:relative;display:flex;flex-direction:column;gap:5px;min-width:220px;flex:1;padding:5px 8px;background:#111827;border:1px solid #29354a;border-radius:8px;overflow:hidden}.waveform-name{font-size:10px;color:#9eacc2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.waveform-bars{height:34px;display:flex;align-items:center;gap:1px;position:relative;overflow:hidden}.waveform-bars i:not(.beat-marker){display:block;flex:1;min-width:1px;background:linear-gradient(180deg,#77d7ff,#8b83ff);border-radius:2px;opacity:.82}.waveform-bars .beat-marker{position:absolute;top:0;bottom:0;width:1px;background:#ffd36f;opacity:.8;pointer-events:none}.lyric-timing-tools{display:flex;flex-direction:column;gap:8px;margin-top:10px;padding:10px;border:1px solid #29354a;border-radius:9px;background:rgba(20,29,45,.65)}.beat-snap-toggle{display:flex;align-items:center;gap:7px;font-size:11px;color:#aebbd0}.beat-snap-toggle input{accent-color:#ffd36f}
