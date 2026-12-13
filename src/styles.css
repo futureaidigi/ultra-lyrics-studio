@@ -159,3 +159,31 @@ body{overflow-x:hidden}
 .export-dialog .panel-heading{padding:0 0 14px;height:auto}
 .export-dialog .muted-copy{margin:12px 0}
 .export-canvas{position:fixed;left:-10000px;top:0;width:1px;height:1px;pointer-events:none}
+
+/* Export controls and viewport-fit editor */
+.ratio-select{background:#171c29;color:#c7cde0;border:1px solid #353b50;border-radius:5px;padding:6px 8px;font:10px 'DM Mono',monospace}
+.export-check{display:flex;align-items:center;gap:8px;margin:14px 0;color:#c5cbe0;font-size:11px}
+.export-check input{accent-color:#927bff}
+.export-progress-wrap{margin:14px 0}
+.export-progress-meta{display:flex;justify-content:space-between;color:#d8dcf0;font:11px 'DM Mono',monospace;margin-bottom:7px}
+.export-progress{height:8px;background:#252b3a;border-radius:8px;overflow:hidden}
+.export-progress div{height:100%;background:linear-gradient(90deg,#7863e8,#b3a3ff);transition:width .12s}
+.cancel-export-button{background:#793c50}
+@media(min-width:701px){
+ html,body,#root{height:100%;min-height:0;overflow:hidden}
+ body{overflow:hidden}
+ .app-shell{height:100dvh;min-height:0;overflow:hidden}
+ .topbar{position:relative;flex:none}
+ .studio{height:calc(100dvh - 84px);min-height:0;grid-template-rows:minmax(0,58fr) minmax(0,42fr);overflow:hidden}
+ .center-panel{min-height:0;overflow:hidden}
+ .preview-stage{flex:1;height:auto;min-height:0;max-height:none;padding:8px 12px}
+ .preview-frame{max-height:100%;max-width:100%}
+ .timeline{height:122px;min-height:122px;max-height:122px;overflow:auto}
+ .left-panel,.right-panel{height:100%;min-height:0;max-height:none;overflow:auto}
+ .statusbar{height:28px;min-height:28px}
+}
+@media(max-width:700px){
+ .preview-stage{height:clamp(180px,60vw,360px)}
+ .preview-frame{max-height:100%;max-width:100%}
+ .preview-frame[style*="9 / 16"]{height:100%;width:auto;max-width:100%}
+}
