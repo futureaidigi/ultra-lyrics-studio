@@ -91,6 +91,10 @@ function App() {
   const [lyricAnimation, setLyricAnimation] = useState<LyricAnimation>("fade-up");
   const [imageEffect, setImageEffect] = useState<ImageEffect>("warm-film");
   const [lineStyles, setLineStyles] = useState<Record<number, LineStyle>>({});
+  const [styleScope, setStyleScope] = useState<"current" | "selected" | "all">("current");
+  const [selectedLineIndices, setSelectedLineIndices] = useState<number[]>([]);
+  const [styleUndo, setStyleUndo] = useState<Record<number, LineStyle>[]>([]);
+  const [styleRedo, setStyleRedo] = useState<Record<number, LineStyle>[]>([]);
   const [textEffect, setTextEffect] = useState<TextEffect>("shadow-3d");
   const [lyricLayout, setLyricLayout] = useState<LyricLayout>("center");
   const [textOpacity, setTextOpacity] = useState(100);
@@ -146,8 +150,37 @@ function App() {
   const selectedAnimationSpeed = activeLineStyle.animationSpeed ?? animationSpeed;
   const selectedAnimationDelay = activeLineStyle.animationDelay ?? animationDelay;
   const updateActiveLineStyle = (patch: LineStyle) => {
-    if (activeCueIndex < 0) { setNotice("Play or select a timed lyric line before setting its individual style."); return; }
-    setLineStyles(previous => ({...previous,[activeCueIndex]:{...previous[activeCueIndex],...patch}}));
+    if (activeCueIndex < 0 && styleScope === "current") { setNotice("Play a timed lyric line or choose All lines."); return; }
+    const targets = styleScope === "all"
+      ? effectiveCues.map((_, index) => index)
+      : styleScope === "selected"
+        ? selectedLineIndices
+        : [activeCueIndex];
+    if (!targets.length || targets.some(index => index < 0)) { setNotice("Select one or more lyric lines first."); return; }
+    setLineStyles(previous => {
+      setStyleUndo(history => [...history.slice(-49), previous]);
+      setStyleRedo([]);
+      const next = {...previous};
+      targets.forEach(index => { next[index] = {...next[index], ...patch}; });
+      return next;
+    });
+    setNotice("Style applied to " + targets.length + " lyric line(s).");
+  };
+  const undoStyle = () => {
+    if (!styleUndo.length) return;
+    const previous = styleUndo[styleUndo.length - 1];
+    setStyleRedo(history => [...history, lineStyles]);
+    setStyleUndo(history => history.slice(0, -1));
+    setLineStyles(previous);
+    setNotice("Undo: previous lyric styles restored.");
+  };
+  const redoStyle = () => {
+    if (!styleRedo.length) return;
+    const next = styleRedo[styleRedo.length - 1];
+    setStyleUndo(history => [...history, lineStyles]);
+    setStyleRedo(history => history.slice(0, -1));
+    setLineStyles(next);
+    setNotice("Redo: lyric styles restored.");
   };
   const lineCount = plainLines.length;
 
@@ -606,7 +639,10 @@ function App() {
           <div className="panel-heading"><div><span className="eyebrow">STYLE & OUTPUT</span><h2>Inspector</h2></div><Settings2 size={16}/></div>
           <section className="inspector-section"><div className="section-title"><span>LYRIC STYLE & ANIMATION</span><Type size={14}/></div>
             <div className="control-row"><label className="control-label">Current lyric line</label><b>{activeCueIndex>=0?activeCueIndex+1:"—"} / {effectiveCues.length}</b></div>
-            <div className="control-row"><label className="control-label">Style scope</label><span className="muted-copy">Current line only</span></div>
+            <div className="control-row"><label className="control-label">Style scope</label><select value={styleScope} onChange={e=>setStyleScope(e.target.value as "current"|"selected"|"all")}><option value="current">Current line</option><option value="selected">Selected lines ({selectedLineIndices.length})</option><option value="all">All lyric lines</option></select></div>
+            <div className="control-row"><button className="text-button" onClick={()=>setSelectedLineIndices(effectiveCues.map((_,i)=>i))}>Select all lines</button><button className="text-button" onClick={()=>setSelectedLineIndices([])}>Clear selection</button></div>
+            <div className="line-selection-list">{effectiveCues.map((cue,index)=><label key={index} className="line-selection-item"><input type="checkbox" checked={selectedLineIndices.includes(index)} onChange={e=>setSelectedLineIndices(list=>e.target.checked?[...list,index]:list.filter(i=>i!==index))}/><span>{index+1}. {cue.text}</span></label>)}</div>
+            <div className="control-row"><button className="text-button" disabled={!styleUndo.length} onClick={undoStyle}>↶ Undo ({styleUndo.length})</button><button className="text-button" disabled={!styleRedo.length} onClick={redoStyle}>↷ Redo ({styleRedo.length})</button></div>
             <div className="control-row"><label className="control-label">Preview lyric layer</label><button className="text-button" onClick={()=>setLyricSelected(v=>!v)}>{lyricSelected?"Selected":"Select"}</button></div>
             <label className="control-label">Font family · 20 built-in options</label><select value={selectedFontFamily} onChange={e=>{setFontFamily(e.target.value);updateActiveLineStyle({fontFamily:e.target.value});}}>{["Georgia","Arial","Impact","Trebuchet MS","Courier New","Palatino Linotype","Times New Roman","Verdana","Tahoma","Arial Black","Arial Narrow","Garamond","Book Antiqua","Comic Sans MS","Lucida Sans","Lucida Console","Century Gothic","Franklin Gothic Medium","Segoe UI","Brush Script MT"].map(name=><option key={name}>{name}</option>)}{fontAssets.map(asset=><option key={asset.id} value={uploadedFontFamily(asset)}>{asset.file.name}</option>)}</select>
             <div className="control-row"><label className="control-label">Font size</label><b>{selectedFontSize}px</b></div><input type="range" min="16" max="140" value={selectedFontSize} onChange={e=>{const v=Number(e.target.value);setFontSize(v);updateActiveLineStyle({fontSize:v});}}/>
@@ -622,7 +658,7 @@ function App() {
             <div className="control-row"><label className="control-label">Animation speed</label><b>{selectedAnimationSpeed}%</b></div><input type="range" min="25" max="250" value={selectedAnimationSpeed} onChange={e=>{const v=Number(e.target.value);setAnimationSpeed(v);updateActiveLineStyle({animationSpeed:v});}}/>
             <div className="control-row"><label className="control-label">Word / letter delay</label><b>{selectedAnimationDelay}ms</b></div><input type="range" min="0" max="300" step="10" value={selectedAnimationDelay} onChange={e=>{const v=Number(e.target.value);setAnimationDelay(v);updateActiveLineStyle({animationDelay:v});}}/>
             <div className="control-row"><label className="control-label">Lyric position Y</label><b>{Math.round(lyricPosition.y)}%</b></div><input type="range" min="5" max="95" value={lyricPosition.y} onChange={e=>setLyricPosition(v=>({...v,y:Number(e.target.value)}))}/>
-            <button className="text-button" onClick={()=>{if(activeCueIndex>=0)setLineStyles(p=>({...p,[activeCueIndex]:{}}));setNotice("Current lyric line style reset.");}}>Reset current line style</button>
+            <button className="text-button" onClick={()=>{const targets=styleScope==="all"?effectiveCues.map((_,i)=>i):styleScope==="selected"?selectedLineIndices:[activeCueIndex];if(!targets.length||targets[0]<0){setNotice("Select lyric lines to reset.");return;}setStyleUndo(h=>[...h.slice(-49),lineStyles]);setStyleRedo([]);setLineStyles(p=>{const n={...p};targets.forEach(i=>{delete n[i];});return n;});setNotice("Reset style for "+targets.length+" line(s).");}}>Reset style for scope</button>
           </section>
           {mode === "advanced" && <section className="inspector-section"><div className="section-title"><span>ADVANCED EXPORT PROFILE</span><Download size={14}/></div>
             <label className="control-label">Aspect ratio</label><select value={aspectRatio} onChange={e=>setAspectRatio(e.target.value as "16:9"|"9:16")}><option value="16:9">16:9 Landscape</option><option value="9:16">9:16 Portrait</option></select><label className="control-label">Resolution</label><select value={quality} onChange={(e) => setQuality(e.target.value)}><option>720p</option><option>1080p</option><option>1440p</option><option>4K</option></select>
