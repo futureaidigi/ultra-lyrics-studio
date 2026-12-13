@@ -247,3 +247,17 @@ body{overflow-x:hidden}
 
 .template-image{animation:templateKenBurns 8s ease-in-out both;transform-origin:center;will-change:transform}
 @keyframes templateKenBurns{from{transform:scale(1)}to{transform:scale(1.07)}}
+
+
+/* New romantic lyric-video template collection */
+.template-preview-cinema{background:radial-gradient(circle at 70% 15%,#e9b97766,transparent 34%),linear-gradient(135deg,#493a31,#18212a 56%,#725239)}
+.template-preview-golden{background:radial-gradient(circle at 52% 30%,#ffe3a988,transparent 30%),linear-gradient(135deg,#9c633c,#4d3c43 54%,#bf9255)}
+.template-preview-golden:before,.template-preview-golden:after{border-color:#ffe8bf77}
+.template-card-copy .wide-button{transition:filter .18s ease,transform .18s ease}
+.template-card-copy .wide-button:hover{filter:brightness(1.12);transform:translateY(-1px)}
+.remove-template-button{display:flex;align-items:center;justify-content:center;gap:7px;width:100%;margin:10px 0;padding:10px;border:1px solid #67404b;border-radius:7px;background:#241720;color:#f0a9b4;font-size:10px}
+.template-image{animation:templateKenBurns 8s ease-in-out both;transform-origin:center;will-change:transform}
+.template-image-dreamy{filter:saturate(1.16) brightness(1.08)}
+.template-image-warm-film{filter:sepia(.16) saturate(1.12) brightness(1.04)}
+.template-image-vignette{filter:contrast(1.08) brightness(.92)}
+@media(max-width:480px){.template-preview{height:125px}.template-card-copy{padding:10px}}
