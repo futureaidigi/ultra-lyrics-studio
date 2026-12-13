@@ -350,7 +350,7 @@ function App() {
         const t=audio?.currentTime??video?.currentTime??0;
         const frame=Math.min(expectedFrames,Math.floor(t*fpsValue));
         if(frame!==lastProgressFrame){lastProgressFrame=frame;setExportFrames(frame);}
-        if(t>=total||audio?.ended||video?.ended){setExportFrames(expectedFrames);if(recorder.state!=="inactive")recorder.stop();}
+        if((audio ? audio.ended : (video?.ended || t>=total))){setExportFrames(expectedFrames);if(recorder.state!=="inactive")recorder.stop();}
         else exportFrameRef.current=requestAnimationFrame(tick);
       };
       exportFrameRef.current=requestAnimationFrame(tick);
