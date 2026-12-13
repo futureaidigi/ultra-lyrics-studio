@@ -455,49 +455,72 @@ function App() {
     setManualCues(generated); setSyncIndex(count); setNotice("Auto timing created for " + count + " lines across the song. Review and fine-tune the cue points.");
   };
   const applyTemplate = () => {
-    if (!selectedAudio) { setNotice("Upload and select your song first, then apply Future Frame."); return; }
-    if (!parsedCues.length && !manualCues.length && !plainLines.length) { setNotice("Add your lyrics first, then apply Future Frame."); return; }
+    if (!selectedAudio) { setNotice("Upload and select your song first, then apply Future Showcase."); return; }
+    if (!parsedCues.length && !manualCues.length && !plainLines.length) { setNotice("Add your lyrics first, then apply Future Showcase."); return; }
     const songLength = duration || selectedAudio.file.size / 16000;
-    const stills = assets.filter((asset) => asset.kind === "image");
+    const stills = assets.filter(asset => asset.kind === "image");
     if (stills.length) {
       const perImage = Math.max(4, Math.min(8, Math.round((songLength / stills.length / 4) * 10) / 10));
-      setImageDurations(Object.fromEntries(stills.map((asset) => [asset.id, perImage])));
+      setImageDurations(Object.fromEntries(stills.map(asset => [asset.id, perImage])));
       setSelectedAsset(stills[0].id);
     }
     const cues = parsedCues.length ? parsedCues : (manualCues.length ? manualCues : plainLines.map((text,index)=>({time:index*songLength/Math.max(1,plainLines.length),end:(index+1)*songLength/Math.max(1,plainLines.length),text})));
     if (!parsedCues.length && !manualCues.length && plainLines.length) setManualCues(cues);
-    const safeStyles: Record<number, LineStyle> = {};
-    cues.forEach((_,index) => {
-      safeStyles[index] = {
-        fontFamily:"Noto Sans Tamil", fontSize:34,
-        color:index%4===1?"#ffe3a1":"#ffffff",
-        animation:"fade-medium", effect:"shadow-soft", layout:"center-balanced",
-        opacity:100, outline:2, shadow:75, letterSpacing:0, lineSpacing:118,
-        animationSpeed:90, animationDelay:35,
-        keyframeStartScale:96, keyframeEndScale:100,
+    const animationSet = ["fade-soft","slide-medium","zoom-soft","bounce-soft","blur-soft","wave-medium","glitch-soft","type-slow","rotate-soft","flip-soft"];
+    const effectSet = ["glow-soft","shadow-medium","outline-subtle","gradient-soft","neon-subtle","karaoke-medium","glass-soft","stroke-subtle","metal-soft","blur-subtle"];
+    const layoutSet = ["center-balanced","bar-balanced","box-balanced","frame-balanced","stack-compact","center-cinema"];
+    const palette = ["#ffffff","#ffe09a","#c9f7ff","#f5d8ff","#e5f0ff"];
+    const showcaseStyles: Record<number, LineStyle> = {};
+    const showcaseWords: Record<string,WordStyle> = {};
+    const showcaseTimes: Record<number,number[]> = {};
+    cues.forEach((cue,index) => {
+      showcaseStyles[index] = {
+        fontFamily:"Noto Sans Tamil", fontSize:[30,32,28,34,30][index%5],
+        color:palette[index%palette.length],
+        animation:animationSet[index%animationSet.length],
+        effect:effectSet[index%effectSet.length],
+        layout:layoutSet[index%layoutSet.length],
+        opacity:100, outline:index%3===0?2:1, shadow:72,
+        letterSpacing:0, lineSpacing:112+(index%3)*5,
+        animationSpeed:85+(index%3)*10, animationDelay:35,
+        keyframeStartScale:94, keyframeEndScale:100,
         keyframeStartOpacity:0, keyframeEndOpacity:100
       };
+      const words=cue.text.trim().split(/\s+/);
+      const endTime=cue.end??cues[index+1]?.time??songLength;
+      showcaseTimes[index]=words.map((_,wordIndex)=>cue.time+(wordIndex+.5)*Math.max(.25,endTime-cue.time)/Math.max(1,words.length));
+      words.forEach((_,wordIndex)=>{ showcaseWords[index+"-"+wordIndex]={color:wordIndex%3===1?"#ffd978":wordIndex%3===2?"#a8f4ef":"#ffffff",fontSize:wordIndex%4===1?108:100,fontWeight:wordIndex%2===0?800:600}; });
     });
-    setLineStyles(safeStyles);
-    setWordStyles({});
+    setLineStyles(showcaseStyles);
+    setWordStyles(showcaseWords);
+    setWordCueTimes(showcaseTimes);
+    setLyricLayers([
+      {id:"future-showcase-kicker",name:"Showcase title",text:"FUTURE SHOWCASE  /  LYRIC FILM",x:50,y:13,fontSize:18,color:"#b9f4ec",visible:true},
+      {id:"future-showcase-footer",name:"Feature signature",text:"WORD SYNC  •  MOTION  •  TYPE",x:50,y:91,fontSize:16,color:"#ffe09a",visible:true}
+    ]);
+    setStylePresets([
+      {id:"showcase-cinema",name:"Showcase · Cinema",style:{fontFamily:"Noto Sans Tamil",fontSize:32,color:"#ffffff",animation:"fade-medium",effect:"glow-soft",layout:"center-cinema",opacity:100,outline:2,shadow:75,lineSpacing:118}},
+      {id:"showcase-karaoke",name:"Showcase · Karaoke",style:{fontFamily:"Noto Sans Tamil",fontSize:30,color:"#ffe09a",animation:"wave-medium",effect:"karaoke-medium",layout:"bar-balanced",opacity:100,outline:2,shadow:70,lineSpacing:115}},
+      {id:"showcase-bold",name:"Showcase · Bold",style:{fontFamily:"Noto Sans Tamil",fontSize:34,color:"#c9f7ff",animation:"zoom-soft",effect:"neon-soft",layout:"box-balanced",opacity:100,outline:2,shadow:80,lineSpacing:112}}
+    ]);
     setAspectRatio("16:9");
-    setFontFamily("Noto Sans Tamil"); setFontSize(34); setTextColor("#ffffff");
-    setLyricPosition({ x: 50, y: 67 });
-    setLyricAnimation("fade-medium"); setTextEffect("shadow-soft"); setLyricLayout("center-balanced");
+    setFontFamily("Noto Sans Tamil"); setFontSize(32); setTextColor("#ffffff");
+    setLyricPosition({x:50,y:66});
+    setLyricAnimation("fade-medium"); setTextEffect("glow-soft"); setLyricLayout("center-balanced");
     setTextOpacity(100); setOutlineThickness(2); setShadowIntensity(75);
-    setLetterSpacing(0); setLineSpacing(118); setAnimationSpeed(90); setAnimationDelay(35);
+    setLetterSpacing(0); setLineSpacing(116); setAnimationSpeed(95); setAnimationDelay(35);
     setImageEffect("dreamy");
-    setActiveTemplate("future-frame");
-    setNotice("Future Frame applied: lyrics are wrapped, scaled conservatively and kept inside the export safe area.");
+    setActiveTemplate("future-showcase");
+    setNotice("Future Showcase applied: sample word styling, karaoke timing, motion, effects, layouts, layers and presets are loaded for review.");
   };
   const removeAppliedTemplate = () => {
-    setActiveTemplate(null); setImageEffect("none"); setLyricAnimation("fade-up");
+    setActiveTemplate(null); setLyricLayers([]); setWordStyles({}); setWordCueTimes({}); setStylePresets([]); setImageEffect("none"); setLyricAnimation("fade-up");
     setFontFamily("Georgia"); setFontSize(42); setTextColor("#ffffff");
     setLyricPosition({ x: 50, y: 78 }); setAspectRatio("16:9");
     setLineStyles({}); setTextEffect("none"); setLyricLayout("center");
     setTextOpacity(100); setOutlineThickness(3); setShadowIntensity(65);
     setLetterSpacing(0); setLineSpacing(120); setAnimationSpeed(100); setAnimationDelay(70);
-    setNotice("Future Frame removed. Your song, images and lyrics are kept; line-specific template styles were cleared.");
+    setNotice("Future Showcase removed. Your song, images and lyrics are kept; showcase styling and sample layers were cleared.");
   };
   const cancelExport = () => {
     if (!exporting) return;
@@ -567,7 +590,7 @@ function App() {
         const cueStart=cue?.time??t; const phase=Math.min(1,Math.max(0,(t-cueStart)/0.45));
         ctx.save();
         if(drawAnimation.startsWith("fade")){ctx.globalAlpha=phase;ctx.translate(0,(1-phase)*h*0.035);}
-        else if(drawAnimation.startsWith("zoom")||drawAnimation.startsWith("bounce")){const scale=0.82+0.18*Math.min(1,phase*1.5);ctx.translate(w/2,activeTemplate==="future-frame"?h*.67:h*.82);ctx.scale(scale,scale);ctx.translate(-w/2,activeTemplate==="future-frame"?-h*.67:-h*.82);}else if(drawAnimation.startsWith("rotate")){ctx.translate(w/2,activeTemplate==="future-frame"?h*.67:h*.82);ctx.rotate((1-phase)*-.22);ctx.translate(-w/2,activeTemplate==="future-frame"?-h*.67:-h*.82);ctx.globalAlpha=phase;}else if(drawAnimation.startsWith("flip")){ctx.translate(w/2,activeTemplate==="future-frame"?h*.67:h*.82);ctx.scale(1,Math.max(.08,phase));ctx.translate(-w/2,activeTemplate==="future-frame"?-h*.67:-h*.82);ctx.globalAlpha=phase;}else if(drawAnimation.startsWith("glitch")){ctx.translate(Math.sin(t*44)*w*.006,Math.cos(t*37)*h*.004);ctx.globalAlpha=phase;}
+        else if(drawAnimation.startsWith("zoom")||drawAnimation.startsWith("bounce")){const scale=0.82+0.18*Math.min(1,phase*1.5);ctx.translate(w/2,activeTemplate==="future-showcase"?h*.67:h*.82);ctx.scale(scale,scale);ctx.translate(-w/2,activeTemplate==="future-frame"?-h*.67:-h*.82);}else if(drawAnimation.startsWith("rotate")){ctx.translate(w/2,activeTemplate==="future-frame"?h*.67:h*.82);ctx.rotate((1-phase)*-.22);ctx.translate(-w/2,activeTemplate==="future-frame"?-h*.67:-h*.82);ctx.globalAlpha=phase;}else if(drawAnimation.startsWith("flip")){ctx.translate(w/2,activeTemplate==="future-frame"?h*.67:h*.82);ctx.scale(1,Math.max(.08,phase));ctx.translate(-w/2,activeTemplate==="future-frame"?-h*.67:-h*.82);ctx.globalAlpha=phase;}else if(drawAnimation.startsWith("glitch")){ctx.translate(Math.sin(t*44)*w*.006,Math.cos(t*37)*h*.004);ctx.globalAlpha=phase;}
         else if(drawAnimation.startsWith("slide")){ctx.globalAlpha=phase;ctx.translate((drawAnimation==="slide-left"?1:-1)*((drawAnimation==="slide-up"||drawAnimation==="slide-down")?0:(1-phase)*w*.12),(drawAnimation==="slide-up"?1:drawAnimation==="slide-down"?-1:0)*(1-phase)*h*.08);}
         else if(drawAnimation.startsWith("glow")){ctx.globalAlpha=0.88+Math.sin(t*3)*0.12;} else if(drawAnimation.startsWith("blur")){ctx.globalAlpha=phase;} else {ctx.globalAlpha=1;}
         const fontPx=Math.round((cueStyle.fontSize??fontSize)*h/(aspectRatio==="16:9"?720:1280));
@@ -656,7 +679,7 @@ function App() {
       <main className="studio">
         <section className="center-panel">
           <div className="canvas-toolbar"><div><span className="eyebrow">LIVE PREVIEW</span><b>Scene preview</b></div><div className="canvas-tools"><select className="ratio-select" aria-label="Preview aspect ratio" value={aspectRatio} onChange={e=>setAspectRatio(e.target.value as "16:9"|"9:16")}><option value="16:9">16:9</option><option value="9:16">9:16</option></select><span className="preview-quality">PREVIEW</span></div></div>
-          <div className="preview-stage"><div className="preview-frame" style={{aspectRatio:aspectRatio==="16:9"?"16 / 9":"9 / 16",width:aspectRatio==="16:9"?"min(100%, 920px)":"auto",height:aspectRatio==="9:16"?"100%":"auto"}}>{renderPreview()}<div key={activeCueIndex + "-" + selectedAnimation} className={"lyric-overlay " + (activeTemplate === "future-frame" ? "future-frame-lyric " : "") + "lyric-anim-" + selectedAnimation + " lyric-effect-" + selectedTextEffect + " lyric-layout-" + selectedLayout + (lyricSelected ? " lyric-selected" : "")} style={{fontFamily:selectedFontFamily,fontSize:activeTemplate === "future-frame" ? Math.min(selectedFontSize,34) : selectedFontSize,color:selectedTextColor,left:lyricPosition.x+"%",top:lyricPosition.y+"%",bottom:"auto",right:"auto",width:"86%",transform:"translate(-50%,-50%)",cursor:"grab",pointerEvents:"auto",opacity:selectedOpacity/100*keyframeOpacity,scale:keyframeScale,letterSpacing:selectedLetterSpacing+"px",lineHeight:selectedLineSpacing/100,textAlign:selectedLayout==="left"?"left":selectedLayout==="right"?"right":"center",textShadow:selectedTextEffect==="neon"?"0 0 8px #65eaff,0 0 24px #65eaff":selectedTextEffect==="soft-glow"?"0 0 16px currentColor":selectedTextEffect==="shadow-3d"?"3px 4px 0 #111,6px 7px 0 #000":selectedTextEffect==="double-shadow"?"2px 2px 0 #000,0 0 12px #000":"0 3px 12px #000",WebkitTextStroke:selectedTextEffect==="outline"?selectedOutline+"px #111":"0px transparent",background:selectedLayout==="highlight-bar"?"rgba(255,194,66,.28)":selectedLayout==="rounded-box"?"rgba(0,0,0,.48)":"transparent",borderRadius:selectedLayout==="rounded-box"?"14px":selectedLayout==="circle"?"50%":"0",padding:["highlight-bar","rounded-box","circle"].includes(selectedLayout)?"10px 18px":"2px 4px",textDecoration:selectedLayout==="underline"?"underline":"none",...getLayoutPreviewStyle(selectedLayout),...getEffectPreviewStyle(selectedTextEffect,selectedOutline),...getAnimationPreviewStyle(selectedAnimation)}} onClick={()=>setLyricSelected(true)} onPointerDown={e=>{setLyricSelected(true);e.currentTarget.setPointerCapture(e.pointerId);}} onPointerMove={e=>{if(e.buttons!==1)return;const r=e.currentTarget.parentElement?.getBoundingClientRect();if(!r)return;setLyricPosition({x:Math.max(5,Math.min(95,(e.clientX-r.left)/r.width*100)),y:Math.max(5,Math.min(95,(e.clientY-r.top)/r.height*100))});}}>{previewLyric ? renderPreviewWords() : "Select lyric layer"}</div>{lyricLayers.filter(layer=>layer.visible&&layer.text.trim()).map(layer=><div key={layer.id} className="extra-lyric-layer" style={{left:layer.x+"%",top:layer.y+"%",fontSize:layer.fontSize,color:layer.color}}>{layer.text}</div>)}</div></div>
+          <div className="preview-stage"><div className="preview-frame" style={{aspectRatio:aspectRatio==="16:9"?"16 / 9":"9 / 16",width:aspectRatio==="16:9"?"min(100%, 920px)":"auto",height:aspectRatio==="9:16"?"100%":"auto"}}>{renderPreview()}<div key={activeCueIndex + "-" + selectedAnimation} className={"lyric-overlay " + (activeTemplate === "future-showcase" ? "future-frame-lyric " : "") + "lyric-anim-" + selectedAnimation + " lyric-effect-" + selectedTextEffect + " lyric-layout-" + selectedLayout + (lyricSelected ? " lyric-selected" : "")} style={{fontFamily:selectedFontFamily,fontSize:activeTemplate === "future-showcase" ? Math.min(selectedFontSize,34) : selectedFontSize,color:selectedTextColor,left:lyricPosition.x+"%",top:lyricPosition.y+"%",bottom:"auto",right:"auto",width:"86%",transform:"translate(-50%,-50%)",cursor:"grab",pointerEvents:"auto",opacity:selectedOpacity/100*keyframeOpacity,scale:keyframeScale,letterSpacing:selectedLetterSpacing+"px",lineHeight:selectedLineSpacing/100,textAlign:selectedLayout==="left"?"left":selectedLayout==="right"?"right":"center",textShadow:selectedTextEffect==="neon"?"0 0 8px #65eaff,0 0 24px #65eaff":selectedTextEffect==="soft-glow"?"0 0 16px currentColor":selectedTextEffect==="shadow-3d"?"3px 4px 0 #111,6px 7px 0 #000":selectedTextEffect==="double-shadow"?"2px 2px 0 #000,0 0 12px #000":"0 3px 12px #000",WebkitTextStroke:selectedTextEffect==="outline"?selectedOutline+"px #111":"0px transparent",background:selectedLayout==="highlight-bar"?"rgba(255,194,66,.28)":selectedLayout==="rounded-box"?"rgba(0,0,0,.48)":"transparent",borderRadius:selectedLayout==="rounded-box"?"14px":selectedLayout==="circle"?"50%":"0",padding:["highlight-bar","rounded-box","circle"].includes(selectedLayout)?"10px 18px":"2px 4px",textDecoration:selectedLayout==="underline"?"underline":"none",...getLayoutPreviewStyle(selectedLayout),...getEffectPreviewStyle(selectedTextEffect,selectedOutline),...getAnimationPreviewStyle(selectedAnimation)}} onClick={()=>setLyricSelected(true)} onPointerDown={e=>{setLyricSelected(true);e.currentTarget.setPointerCapture(e.pointerId);}} onPointerMove={e=>{if(e.buttons!==1)return;const r=e.currentTarget.parentElement?.getBoundingClientRect();if(!r)return;setLyricPosition({x:Math.max(5,Math.min(95,(e.clientX-r.left)/r.width*100)),y:Math.max(5,Math.min(95,(e.clientY-r.top)/r.height*100))});}}>{previewLyric ? renderPreviewWords() : "Select lyric layer"}</div>{lyricLayers.filter(layer=>layer.visible&&layer.text.trim()).map(layer=><div key={layer.id} className="extra-lyric-layer" style={{left:layer.x+"%",top:layer.y+"%",fontSize:layer.fontSize,color:layer.color}}>{layer.text}</div>)}</div></div>
           <div className="transport">
             <button className="play-button" onClick={handlePlay}>{playing ? <Pause size={15} fill="currentColor"/> : <Play size={15} fill="currentColor"/>}</button>
             <span className="timecode">{timeLabel(currentTime)}</span>
@@ -717,13 +740,13 @@ function App() {
             <label className="control-label">Preview font</label><select value={fontFamily} onChange={(e) => setFontFamily(e.target.value)}>{FONT_CATALOG.map(name=><option key={name}>{name}</option>)}{fontAssets.map((asset) => <option key={asset.id} value={uploadedFontFamily(asset)}>{asset.file.name}</option>)}</select>
             <div className="asset-list">{fontAssets.map((asset) => <div className="asset-row" key={asset.id}><span className="asset-icon"><Type size={14}/></span><span className="asset-name">{asset.file.name}</span><button className="remove-button" onClick={() => removeAsset(asset.id)}><X size={14}/></button></div>)}</div>
           </section>}
-          {activeTab === "templates" && <section className="panel-content"><div className="section-title"><span>LYRICS TEMPLATES</span><span className="count">FRAME SAFE</span></div>
+          {activeTab === "templates" && <section className="panel-content"><div className="section-title"><span>LYRICS TEMPLATES</span><span className="count">FEATURE DEMO</span></div>
             <article className={"template-card kinetic-template-card aurora-template-card " + (activeTemplate === "future-frame" ? "template-active" : "")}>
-              <div className="template-preview template-preview-aurora"><span className="template-kicker">FUTURE FRAME · SAFE LYRIC FILM</span><b>WORDS<br/>IN FRAME</b><span className="template-preview-line">Every line stays inside the picture.</span><span className="kinetic-preview-side">SAFE TYPE / CLEAN MOTION</span></div>
-              <div className="template-card-copy"><div className="template-card-title"><b>Future Frame</b><span className="template-tag">16:9 · Safe Lyrics</span></div>
-                <p>A frame-safe lyric video template. Long lines wrap, typography stays conservative, and the lyric area is kept inside a protected safe zone.</p>
-                <ul><li>Automatic line wrapping with a protected lyric safe area</li><li>Tamil-friendly font choice and readable text sizing</li><li>Subtle entrance animation and clean contrast</li><li>Works with 16:9 and 9:16 preview/export ratios</li></ul>
-                <button className="wide-button" onClick={applyTemplate}>{activeTemplate === "future-frame" ? "Re-apply Future Frame" : "Apply Future Frame"}</button>
+              <div className="template-preview template-preview-aurora template-preview-showcase"><span className="template-kicker">FUTURE SHOWCASE · ALL LYRIC FEATURES</span><b>STYLE<br/>EVERY<br/>WORD</b><span className="template-preview-line">Preview every motion, effect, layout and word style.</span><span className="kinetic-preview-side">TYPE / KARAOKE / LAYERS</span></div>
+              <div className="template-card-copy"><div className="template-card-title"><b>Future Showcase</b><span className="template-tag">16:9 · Feature Demo</span></div>
+                <p>A full feature-demo template that loads varied per-line motion, text effects, layouts, word-level styling, karaoke timing, keyframes, multi-layer titles and sample presets so you can inspect them while the song plays.</p>
+                <ul><li>Cycles through animation, effect and layout families line by line</li><li>Word-level colours, sizes, weights and estimated karaoke timing</li><li>Keyframe motion, extra text layers and three sample presets</li><li>Protected lyric safe area; preview and export use matching frame placement</li></ul>
+                <button className="wide-button" onClick={applyTemplate}>{activeTemplate === "future-frame" ? "Re-apply Future Showcase" : "Apply Future Showcase"}</button>
               </div>
             </article>
             {activeTemplate && <button className="remove-template-button" onClick={removeAppliedTemplate}><X size={13}/> Remove applied template</button>}
