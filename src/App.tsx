@@ -114,6 +114,7 @@ function App() {
   const cues = parsedCues.length ? parsedCues : manualCues;
   const effectiveCues = cues.length ? cues : (activeTemplate && duration > 0 ? plainLines.map((text, index) => ({ time: index * duration / Math.max(1, plainLines.length), end: (index + 1) * duration / Math.max(1, plainLines.length), text })) : []);
   const activeCue = [...effectiveCues].reverse().find((cue) => currentTime >= cue.time && (cue.end === undefined || currentTime <= cue.end));
+  const activeCueIndex = effectiveCues.findIndex((cue) => cue === activeCue);
   const previewLyric = activeCue?.text ?? (effectiveCues.length ? "" : plainLines[0] ?? "");
   const lineCount = plainLines.length;
 
