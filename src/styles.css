@@ -370,3 +370,10 @@ body{overflow-x:hidden}
 .template-preview-showcase:before,.template-preview-showcase:after{border-color:#b7fff077;box-shadow:0 0 36px #9d8cff66,inset 0 0 32px #36d6d655;}
 .template-preview-showcase b{font-size:clamp(30px,5vw,48px);line-height:.86;letter-spacing:-.04em;text-align:center;color:#f6f4ff;text-shadow:0 4px 24px #8c6effaa;}
 .template-preview-showcase .template-preview-line{color:#ffe3a1;}
+
+/* 100-style mixed background gallery */
+.background-style-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:10px 0 18px;max-height:420px;overflow:auto;padding:2px;}
+.background-style-tile{position:relative;min-height:76px;border:1px solid #ffffff30;border-radius:10px;overflow:hidden;cursor:pointer;display:flex;align-items:flex-end;padding:7px;text-align:left;color:#fff;box-shadow:inset 0 -34px 28px #0008;}
+.background-style-tile span{font-size:10px;font-weight:700;line-height:1.2;text-shadow:0 1px 5px #000;}
+.background-style-tile.selected{outline:2px solid #8be9e0;outline-offset:1px;}
+.background-style-tile:hover{filter:brightness(1.18);}
